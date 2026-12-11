@@ -4,7 +4,8 @@
   python server.py --sync-every 720   check Garmin every 12 hours instead of every 30 minutes
   python server.py --sync-every 0     never sync automatically (the Sync now button still works)
 
-It only listens on your own computer and has no login, so don't expose it to the internet.
+It only listens on your own computer (127.0.0.1) and has no login, so don't expose it to the internet.
+To reach it from your phone, put Tailscale in front of it (see PI_SETUP.md) and pass --allow-host with its address.
 It reads runs.db (created by garmin_sync.py) and groups runs into routes after each sync.
 """
 import argparse
@@ -25,6 +26,7 @@ import garmin_sync
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.environ.get("DB_PATH", "runs.db")
 MAP_POINTS = 150
+ALLOWED_HOSTS = set()   # extra host names allowed to press Sync now (see --allow-host)
 
 app = Flask(__name__)
 
@@ -81,8 +83,8 @@ def api_status():
 @app.route("/api/sync", methods=["POST"])
 def api_sync():
     # Only accept requests that come from this page on this computer.
-    host = request.host.split(":")[0]
-    if host not in ("127.0.0.1", "localhost"):
+    host = request.host.split(":")[0].lower()
+    if host not in ("127.0.0.1", "localhost") and host not in ALLOWED_HOSTS:
         abort(403)
     if STATE["running"]:
         return jsonify(started=False, running=True)
@@ -225,6 +227,8 @@ def main():
     p.add_argument("--port", type=int, default=5000)
     p.add_argument("--sync-every", type=int, default=30, metavar="MINUTES",
                    help="how often to check Garmin for new runs (default 30, 0 turns it off)")
+    p.add_argument("--allow-host", action="append", default=[], metavar="NAME",
+                   help="extra address the page may be opened on, e.g. runpi.tail1234.ts.net (for Tailscale)")
     p.add_argument("--no-match", action="store_true", help="skip grouping runs into routes at startup")
     args = p.parse_args()
     if not os.path.exists(DB_PATH):
@@ -235,6 +239,7 @@ def main():
             analysis.cmd_match(analysis.db())
         except Exception as e:  # route matching is optional; the dashboard still works without it
             print(f"Route matching skipped: {e}")
+    ALLOWED_HOSTS.update(h.lower() for h in args.allow_host)
     STATE["interval_min"] = args.sync_every
     if args.sync_every > 0:
         start_thread(sync_loop, args.sync_every)
