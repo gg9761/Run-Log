@@ -4,6 +4,13 @@ A personal running dashboard for your Garmin data. It copies your runs from Garm
 
 Built with Python (Flask and SQLite) and a single-page HTML dashboard, with no account or subscription beyond your Garmin login. [Try the live demo](https://gg9761.github.io/Run-Log/) with sample data.
 
+## Two ways to run it
+
+- **On your computer.** Run it when you want to look at your runs. Simple to set up, but it only updates while your computer is on. See [Set up](#set-up) and [See it in the dashboard](#see-it-in-the-dashboard).
+- **On a Raspberry Pi (always on).** A small computer that stays on at home, syncs by itself around the clock, and that you can open from your phone anywhere through Tailscale, with nothing exposed to the internet. See [Running it on a Raspberry Pi](#running-it-on-a-raspberry-pi).
+
+Both use your own Garmin account and keep your data on your own hardware.
+
 ## Garmin import (backend)
 
 Logs in to your Garmin Connect account, then copies your runs, heart rate
@@ -77,8 +84,8 @@ The page shows:
 - your recent runs
 
 The server only listens on your own computer and has no login, so don't put it
-online. It works on your phone only when the phone is on the same network and
-you run it with changes we haven't made yet, so treat it as a desktop tool for now.
+online. To reach it from your phone from anywhere, run it on an always-on
+Raspberry Pi with Tailscale instead — see [Running it on a Raspberry Pi](#running-it-on-a-raspberry-pi).
 
 ### Automatic sync
 
@@ -167,6 +174,25 @@ times are approximate. Elevation from GPX files is rough. FIT files are more acc
   Update the library with `pip install --upgrade garminconnect curl_cffi`.
 - **Some runs say "skipped"**: they'll be retried on the next `sync`.
 - **".fit" files fail**: make sure `fitdecode` is installed (`pip install -r requirements.txt`).
+
+## Running it on a Raspberry Pi
+
+Put it on a Raspberry Pi that stays on at home, so it syncs around the clock and
+you can open it from your phone anywhere. It uses Tailscale (free), so nothing is
+exposed to the public internet. A Pi 3, 4 or newer is plenty. Allow about an hour.
+
+The steps, in short:
+
+1. **Flash the card.** Use Raspberry Pi Imager to write **Raspberry Pi OS Lite (64-bit)**. In its settings, set the hostname, a username and password, your Wi-Fi, the time zone, and turn on SSH.
+2. **Connect** from your computer: `ssh YOURNAME@YOURHOST.local`
+3. **Install the basics:** `sudo apt update && sudo apt full-upgrade -y` then `sudo apt install -y git python3-venv python3-pip`
+4. **Get the project:** `git clone https://github.com/gg9761/Run-Log.git run-log && cd run-log`
+5. **Make the environment:** `python3 -m venv .venv && source .venv/bin/activate && python -m pip install -r requirements.txt`
+6. **Log in to Garmin and import:** `python garmin_sync.py login` then `python garmin_sync.py sync`
+7. **Start it automatically on boot** with a small systemd service.
+8. **Install Tailscale** on the Pi and your phone, then open the Pi's Tailscale address on the phone and "Add to Home Screen".
+
+**[PI_SETUP.md](PI_SETUP.md) has the full copy-and-paste walkthrough**, including the service file, the Tailscale commands, everyday commands and troubleshooting.
 
 ## Sharing this project
 
