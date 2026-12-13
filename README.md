@@ -2,6 +2,8 @@
 
 A personal running dashboard for your Garmin data. It copies your runs from Garmin Connect into a local database, keeps it up to date automatically, and shows it in a web page on your own computer: weekly distance and pace, time in heart rate zones, easy/tempo/threshold/hard run types, personal bests, and same-route comparisons on a map. You can pick any date range. Everything stays on your machine.
 
+It also runs a **training plan**: it ticks off each session as your runs sync from Garmin, and sends the coming week's workouts, with pace targets, to your Garmin calendar and watch. See [Training plan](#training-plan).
+
 Built with Python (Flask and SQLite) and a single-page HTML dashboard, with no account or subscription beyond your Garmin login. [Try the live demo](https://gg9761.github.io/Run-Log/) with sample data.
 
 ## Two ways to run it
@@ -38,6 +40,8 @@ These use made-up sample runs. You can try the same thing in the [live demo](htt
 ![Easy, tempo, threshold and hard runs](screenshots/5-run-types.png)
 
 ![Compare the same route, tempo runs only](screenshots/6-route-comparison.png)
+
+![Training plan: this week's sessions ticked off from Garmin, and planned vs run distance per week](screenshots/7-training-plan.png)
 
 ## Set up
 
@@ -139,6 +143,49 @@ other way round counts as a different route.
 the next time routes are matched). If one route is split in two, loosen the
 numbers at the top of `analysis.py`.
 
+## Training plan
+
+Open `/plan` on the dashboard, or press **Training plan →** at the top. It follows a
+week-by-week plan written in `plan.json` and shows:
+
+- **days to race day**, the goal time and goal pace
+- **this week's sessions**, ticked off automatically after each Garmin sync. A run
+  counts as done at 80% of its planned distance, and a run done on another day of
+  the same week still counts. Bike and strength sessions tick off if you record them
+  on your watch; anything else you can mark done or skipped by hand
+- **planned vs run distance** for every week of the plan, and every week's sessions
+  at a glance
+- **an injury check-in**: a daily 0-10 pain score that turns the week green, amber
+  or red. Amber drops the week's target to the previous week's distance
+- **swap days**: swap any day with another day in the same week, rest days included
+- **an every-other-day mode** for the early weeks: a switch that replaces back-to-back
+  run days with fewer, longer runs, where the plan has that version
+- your training paces and strength sessions
+
+### Workouts on your watch
+
+The plan can put the coming week's runs and bike sessions on your Garmin Connect
+calendar as structured workouts with pace targets. Your watch picks them up at its
+next sync. On a Forerunner, add the Calendar glance to see them, then choose
+**Do Workout** on the day.
+
+- `python plan.py push --days 7` sends the next 7 days once.
+- `python server.py --push-days 7` keeps the next 7 days on your calendar by itself:
+  it checks every 6 hours, and straight after you swap days or change mode.
+- `python plan.py unpush` removes the upcoming workouts it sent. They're all named
+  "LM …" so they're easy to spot in Garmin Connect.
+
+Sessions you don't want on the watch (for example a club run where someone else
+sets the session) can be marked `"nopush": true` in `plan.json`.
+
+### Your plan file
+
+`plan.json` is personal, so it isn't in this repo. Keep it next to `server.py` (on a
+Pi, copy it across with `scp`). It holds the race date, goal time, paces, the
+check-in rules and each week's sessions; change a pace once and every workout that
+uses it changes. [PLAN.md](PLAN.md) explains the file and lists every `plan.py`
+command. Ticks, check-ins and swaps are stored in `runs.db`.
+
 ## Automatic backup: exported files
 
 If the Garmin login stops working, `sync` notices and switches to importing
@@ -189,7 +236,7 @@ The steps, in short:
 4. **Get the project:** `git clone https://github.com/gg9761/Run-Log.git run-log && cd run-log`
 5. **Make the environment:** `python3 -m venv .venv && source .venv/bin/activate && python -m pip install -r requirements.txt`
 6. **Log in to Garmin and import:** `python garmin_sync.py login` then `python garmin_sync.py sync`
-7. **Start it automatically on boot** with a small systemd service.
+7. **Start it automatically on boot** with a small systemd service. Add `--push-days 7` to its start command to keep your training plan's workouts on your watch.
 8. **Install Tailscale** on the Pi and your phone, then open the Pi's Tailscale address on the phone and "Add to Home Screen".
 
 **[PI_SETUP.md](PI_SETUP.md) has the full copy-and-paste walkthrough**, including the service file, the Tailscale commands, everyday commands and troubleshooting.
@@ -198,4 +245,4 @@ The steps, in short:
 
 - **Live demo:** the `docs/` folder is a version of the dashboard with made-up sample runs. In your GitHub repo, go to Settings → Pages, choose "Deploy from a branch", branch `main`, folder `/docs`. After a minute the demo is at `https://gg9761.github.io/Run-Log/`.
 - **Running it with their own data:** a friend downloads the repo, runs `pip install -r requirements.txt`, `python garmin_sync.py login`, `python garmin_sync.py sync`, then `python server.py`. It uses their own Garmin account and keeps everything on their computer.
-- **Never commit personal data.** `.gitignore` already excludes `runs.db`, `zones.json`, `exports/` and the Garmin login tokens. The real dashboard needs the local server, so it can't be hosted on GitHub Pages with live data.
+- **Never commit personal data.** `.gitignore` already excludes `runs.db`, `zones.json`, `plan.json`, `exports/` and the Garmin login tokens. The real dashboard needs the local server, so it can't be hosted on GitHub Pages with live data.

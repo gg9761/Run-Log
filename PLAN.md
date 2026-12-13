@@ -17,7 +17,7 @@ Open `/plan` on the dashboard (or tap **Training plan →**). It shows:
    `plan.py`, `plan.html`, `PLAN.md`, `server.py`, `garmin_sync.py`, `dashboard.html`, `_.gitignore`.
    Keep `plan.json` off GitHub (it's personal). Copy it straight to the Pi instead, from PowerShell on your PC:
    ```
-   scp "$HOME\Downloads\plan.json" goodwing@margepi:~/run-log/plan.json
+   scp "$HOME\Downloads\plan.json" YOURNAME@YOURHOST:~/run-log/plan.json
    ```
 2. On the Pi:
    ```
@@ -37,7 +37,7 @@ Open `/plan` on the dashboard (or tap **Training plan →**). It shows:
    sudo systemctl restart runlog
    systemctl status runlog
    ```
-5. Open `https://margepi.tailc34733.ts.net/plan` on your phone.
+5. On your phone, open your Pi's Tailscale address with `/plan` on the end.
 
 ## Changing the plan
 
