@@ -8,7 +8,7 @@ Built with Python (Flask and SQLite) and a single-page HTML dashboard, with no a
 
 ## Two ways to run it
 
-- **On your computer.** Run it when you want to look at your runs. Simple to set up, but it only updates while your computer is on. See [Set up](#set-up) and [See it in the dashboard](#see-it-in-the-dashboard).
+- **On your computer.** Run it when you want to look at your runs. Simple to set up, but it only updates while your computer is on. See [Before you start](#before-you-start-python-with-anaconda) (if you use Anaconda), [Set up](#set-up) and [See it in the dashboard](#see-it-in-the-dashboard).
 - **On a Raspberry Pi (always on).** A small computer that stays on at home, syncs by itself around the clock, and that you can open from your phone anywhere through Tailscale, with nothing exposed to the internet. See [Running it on a Raspberry Pi](#running-it-on-a-raspberry-pi).
 
 Both use your own Garmin account and keep your data on your own hardware.
@@ -43,13 +43,73 @@ These use made-up sample runs. You can try the same thing in the [live demo](htt
 
 ![Training plan: this week's sessions ticked off from Garmin, and planned vs run distance per week](screenshots/7-training-plan.png)
 
+## Before you start: Python with Anaconda
+
+Run Log needs Python 3.12 or later. If you use Anaconda (common on university and
+work computers), give Run Log its own **conda environment**: a separate box with its
+own Python and packages, so nothing clashes with your other projects and you never
+install into Anaconda's `base`. If you don't use Anaconda, skip to [Set up](#set-up).
+
+**Once, to create the environment**
+
+1. Install [Anaconda](https://www.anaconda.com/download) or the smaller
+   [Miniconda](https://docs.anaconda.com/miniconda/) if you haven't already.
+2. Open **Anaconda Prompt** (Windows: Start menu, type "Anaconda Prompt"). On a Mac or
+   Linux, open Terminal instead.
+3. Create an environment called `runlog` with its own Python, and switch to it:
+   ```
+   conda create -n runlog python=3.12 -y
+   conda activate runlog
+   ```
+   The start of the prompt changes from `(base)` to `(runlog)`.
+4. Go to your Run Log folder. On Windows, add `/d` if it's on another drive, and keep
+   the quotes if the path has spaces:
+   ```
+   cd /d "E:\path\to\Run-Log"
+   ```
+   On a Mac or Linux: `cd ~/path/to/Run-Log`
+5. Install Run Log's packages into the environment:
+   ```
+   pip install -r requirements.txt
+   ```
+   Use `pip` here, inside the activated environment. Some of these packages aren't
+   available from conda, and pip installs them into `runlog` only.
+
+Then carry on from [Use it](#use-it).
+
+**Every time after that**
+
+Open Anaconda Prompt, then:
+```
+conda activate runlog
+cd /d "E:\path\to\Run-Log"
+python server.py
+```
+If a command says a module isn't found, check the prompt starts with `(runlog)`.
+
+**Useful conda commands**
+
+| Command | What it does |
+|---|---|
+| `conda env list` | lists your environments (the active one has a `*`) |
+| `conda activate runlog` | switches to Run Log's environment |
+| `conda deactivate` | goes back to `base` |
+| `pip install --upgrade garminconnect curl_cffi` | updates the Garmin library (run inside `runlog`) |
+| `conda env remove -n runlog` | deletes the environment; your runs in `runs.db` are not touched |
+
 ## Set up
+
+If you made the conda environment above, you've already done this: skip to
+[Use it](#use-it). Otherwise, make a standard Python virtual environment in the
+Run Log folder:
 
 ```
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
+
+Activate it again (the second line) each time you open a new terminal.
 
 ## Use it
 
