@@ -6,6 +6,7 @@ Open `/plan` on the dashboard (or tap **Training plan →**). It shows:
 - **Injury check-in**: pain 0-10 on a hard cough or sneeze, and whether yesterday's discomfort settled by morning. Green, amber or red, with what to do. Amber drops this week's target to last week's volume.
 - **This week**: each session with a tick once Garmin syncs. Runs count as done at 80% of the planned distance. A run done on a different day of the same week still counts. Gym bike and strength sessions tick off if you record them on the watch (indoor cycling or strength). Anything else you can mark by hand.
 - **Every other day**: a switch for December and January that removes back-to-back run days (three longer runs: Wednesday club, Friday, Sunday; bike and core between). Garmin updates when you switch. February onwards is the full plan either way.
+- **Edit sessions**: tap a session, then **Edit** to change its type, date (any day in the plan), title, distance and pace, workout steps, whether it goes to the watch, and notes. **+ Add a session** adds one; **Delete session** removes it (tap twice); **Reset to plan** undoes your edits. Edits are kept in `runs.db`, so `plan.json` never changes, and Garmin follows straight away.
 - **Swap days**: open a day (today or later) and swap it with another day in the same week, rest days included. Garmin workouts move with it when automatic sending is on (or run `python plan.py push`). "Undo swaps" puts the week back.
 - **Weekly volume**: planned vs run. Tap a week to open it.
 - **Send to Garmin**: puts the next 7 days of runs and bike sessions on your Garmin Connect calendar with pace targets. Your watch picks them up at its next sync (Training → Workouts or the morning "today's workout").
@@ -46,6 +47,23 @@ Everything is in `plan.json`:
 - `race_date`: London 2027 is split over Saturday 24 and Sunday 25 April. If you're given Saturday, change it to `2027-04-24`. Race-week sessions move with it.
 - `paces`: change a pace once and every workout that uses it changes. With automatic sending on, workouts already on your Garmin calendar are replaced.
 - Sessions: each week has `tue` … `sun` lists. `km` is the planned distance and `steps` is what goes to the watch.
+
+## Workout steps
+
+The steps box takes a short form, separated by commas:
+
+| You type | Means |
+|---|---|
+| `3km wu` / `2km cd` | warm-up / cool-down by distance |
+| `10min wu` / `10min cd` | warm-up / cool-down by time |
+| `10km @easy` or just `10km` | run at a pace from the paces table (easy if none) |
+| `8min @T` | run for a time at a pace |
+| `400m @I` | metres work too |
+| `90s jog` / `2min` / `200m jog` | recovery jog (a time with no pace is a jog) |
+| `5x(1km @T, 90s jog)` | repeats; can be nested once |
+| `6 strides` | 20 s strides with 60 s jog between |
+
+Example: `3km wu, 5x(1km @T, 90s jog), 2km cd`. The page shows the total distance as you type. Paces are the names in the paces table (`easy`, `MP`, `HMP`, `T`, `10K`, `I`, `3K`, …), in any case.
 
 ## Commands
 

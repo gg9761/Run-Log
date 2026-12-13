@@ -22,7 +22,9 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sqlite3
+import uuid
 import sys
 from datetime import date, datetime, timedelta, timezone
 
@@ -49,6 +51,9 @@ CREATE TABLE IF NOT EXISTS plan_pushed (
 );
 CREATE TABLE IF NOT EXISTS plan_setting (
     key TEXT PRIMARY KEY, value TEXT
+);
+CREATE TABLE IF NOT EXISTS plan_edit (
+    key TEXT PRIMARY KEY, data TEXT, deleted INTEGER NOT NULL DEFAULT 0, created TEXT
 );
 CREATE TABLE IF NOT EXISTS plan_swap (
     id INTEGER PRIMARY KEY, a TEXT NOT NULL, b TEXT NOT NULL, created TEXT
@@ -105,10 +110,12 @@ def load_plan(path=PLAN_PATH, mode=None):
     for i, w in enumerate(plan["weeks"]):
         monday = start + timedelta(weeks=i)
         sessions = []
+        tag = "a" if w.get("is_alt") else "n"
         for d, name in enumerate(DOW):
             for slot, s in enumerate(w["days"].get(name, [])):
-                sessions.append({**s, "date": (monday + timedelta(days=d)).isoformat(), "slot": slot,
-                                 "orig": (monday + timedelta(days=d)).isoformat(), "orig_slot": slot})
+                day = (monday + timedelta(days=d)).isoformat()
+                sessions.append({**s, "date": day, "slot": slot, "orig": day, "orig_slot": slot,
+                                 "key": f"o:{day}:{slot}:{tag}"})
         weeks.append({"label": w["label"], "phase": w["phase"], "focus": w.get("focus", ""),
                       "target_km": w["target_km"], "start": monday.isoformat(), "sessions": sessions,
                       "has_alt": w["has_alt"], "is_alt": w.get("is_alt", False)})
@@ -117,7 +124,8 @@ def load_plan(path=PLAN_PATH, mode=None):
     sessions, used = [], {}
     for s in sorted(rw["sessions"], key=lambda s: -s["days_before"]):
         d = (race - timedelta(days=s["days_before"])).isoformat()
-        sessions.append({**{k: v for k, v in s.items() if k != "days_before"}, "date": d, "slot": used.get(d, 0), "orig": d, "orig_slot": used.get(d, 0)})
+        sessions.append({**{k: v for k, v in s.items() if k != "days_before"}, "date": d, "slot": used.get(d, 0), "orig": d,
+                         "orig_slot": used.get(d, 0), "key": f"o:{d}:{used.get(d, 0)}:n"})
         used[d] = used.get(d, 0) + 1
     weeks.append({"label": rw["label"], "phase": rw["phase"], "focus": rw.get("focus", ""),
                   "target_km": rw["target_km"], "start": monday.isoformat(), "sessions": sessions})
@@ -125,18 +133,59 @@ def load_plan(path=PLAN_PATH, mode=None):
     return plan
 
 
+def apply_edits(plan, conn):
+    """Sessions edited, added or deleted in the app (stored in runs.db, so plan.json never changes)."""
+    rows = {r["key"]: r for r in conn.execute("SELECT key, data, deleted FROM plan_edit")}
+    everything = []
+    for w in plan["_weeks"]:
+        for s in w["sessions"]:
+            e = rows.get(s["key"])
+            if e and e["deleted"]:
+                continue
+            if e:
+                keep = {k: s[k] for k in ("orig", "orig_slot", "key", "slot")}
+                s.clear()
+                s.update(json.loads(e["data"]), **keep, edited=True)
+            everything.append(s)
+    for key, e in rows.items():
+        if key.startswith("a:") and not e["deleted"]:
+            everything.append({**json.loads(e["data"]), "key": key, "orig": key, "orig_slot": 0, "slot": 9, "added": True})
+    for w in plan["_weeks"]:
+        w["sessions"] = []
+    for s in everything:   # a session moved to another date goes into that date's week
+        w = week_of(plan, s["date"])
+        if w:
+            w["sessions"].append(s)
+
+
 def apply_swaps(plan, conn):
-    """Move whole days around as swapped in the app. Safe to call more than once."""
+    """Apply edits, then move whole days around as swapped in the app. Safe to call more than once."""
     if plan.get("_swapped"):
         return plan
+    apply_edits(plan, conn)
+    for w in plan["_weeks"]:
+        for s in w["sessions"]:
+            s["base_date"] = s["date"]
     for r in conn.execute("SELECT a, b FROM plan_swap ORDER BY id"):
         for w in plan["_weeks"]:
             for s in w["sessions"]:
+                if s.get("pinned"):
+                    continue   # moved by hand to a chosen date: swaps leave it there
                 if s["date"] == r["a"]:
                     s["date"] = r["b"]
                 elif s["date"] == r["b"]:
                     s["date"] = r["a"]
     for w in plan["_weeks"]:
+        start = date.fromisoformat(w["start"])
+        for i in range(7):   # a day with a session loses its rest entry; an emptied day becomes a rest day
+            d = (start + timedelta(days=i)).isoformat()
+            day = [x for x in w["sessions"] if x["date"] == d]
+            if any(x["kind"] != "rest" for x in day):
+                w["sessions"] = [x for x in w["sessions"] if not (x["date"] == d and x["kind"] == "rest")]
+            elif not day:
+                w["sessions"].append({"kind": "rest", "title": "Rest day", "desc": "Day off. Walking and mobility are fine.",
+                                      "date": d, "slot": 0, "orig": f"r:{d}", "orig_slot": 0, "key": f"r:{d}"})
+        w["target_km"] = round(sum(x.get("km") or 0 for x in w["sessions"] if x["kind"] in ("run", "race")), 1)
         w["sessions"].sort(key=lambda s: (s["date"], s["kind"] == "strength", s["slot"]))
         seen = {}
         for s in w["sessions"]:   # slots are per day, so renumber after the move
@@ -179,6 +228,205 @@ def reset_swaps(conn, plan, day):
     return n
 
 
+# ---------- editing sessions ----------
+
+REC_PACE_S = 330   # jog-recovery pace assumed when estimating km
+
+
+def _mid_pace(plan, key):
+    a, b = (pace_seconds(t) for t in plan["paces"][key])
+    return (a + b) / 2
+
+
+def steps_km(steps, plan):
+    km = 0.0
+    for s in steps:
+        if "rep" in s:
+            km += s["rep"] * steps_km(s["of"], plan)
+        elif "strides" in s:
+            km += s["strides"] * (0.1 + 60 / REC_PACE_S)
+        elif "rec_s" in s:
+            km += s["rec_s"] / REC_PACE_S
+        elif "min" in s:
+            km += s["min"] * 60 / _mid_pace(plan, s.get("pace", "easy"))
+        elif "wu_min" in s or "cd_min" in s:
+            km += s.get("wu_min", s.get("cd_min")) * 60 / _mid_pace(plan, "easy")
+        else:
+            km += s.get("wu", s.get("cd", s.get("run", 0)))
+    return km
+
+
+def steps_to_text(steps):
+    """Steps in the short form the edit box uses, e.g. '3km wu, 4x(2km @T, 90s jog), 2km cd'."""
+    out = []
+    for s in steps:
+        if "rep" in s:
+            out.append(f"{s['rep']}x({steps_to_text(s['of'])})")
+        elif "strides" in s:
+            out.append(f"{s['strides']} strides")
+        elif "rec_s" in s:
+            out.append(f"{s['rec_s'] // 60}min jog" if s["rec_s"] % 60 == 0 else f"{s['rec_s']}s jog")
+        elif "wu_min" in s:
+            out.append(f"{s['wu_min']:g}min wu")
+        elif "cd_min" in s:
+            out.append(f"{s['cd_min']:g}min cd")
+        elif "wu" in s:
+            out.append(f"{s['wu']:g}km wu")
+        elif "cd" in s:
+            out.append(f"{s['cd']:g}km cd")
+        elif "min" in s:
+            out.append(f"{s['min']:g}min @{s.get('pace', 'easy')}")
+        else:
+            d = f"{round(s['run'] * 1000)}m" if s["run"] < 1 else f"{s['run']:g}km"
+            out.append(f"{d} @{s.get('pace', 'easy')}")
+    return ", ".join(out)
+
+
+def _split_top(text):
+    parts, depth, cur = [], 0, ""
+    for ch in text:
+        depth += (ch == "(") - (ch == ")")
+        if ch == "," and depth == 0:
+            parts.append(cur)
+            cur = ""
+        else:
+            cur += ch
+    if depth:
+        raise ValueError("the brackets don't match")
+    parts.append(cur)
+    return [p.strip() for p in parts if p.strip()]
+
+
+def parse_steps(text, plan, depth=0):
+    """Read the short form back. Distance or time with @pace is a run; time with no pace is a jog.
+    Distances in km or m (400m @I); recoveries as time (90s jog) or distance (200m jog)."""
+    paces = {k.lower(): k for k in plan["paces"]}
+    num = r"(\d+(?:\.\d+)?)"
+    out = []
+    for item in _split_top(text):
+        t = re.sub(r"\s+", "", item.lower())
+        if m := re.fullmatch(r"(\d+)[x×]\((.+)\)", t):
+            n = int(m[1])
+            if not 1 <= n <= 50 or depth > 1:
+                raise ValueError(f"'{item}': use between 1 and 50 repeats")
+            out.append({"rep": n, "of": parse_steps(m[2], plan, depth + 1)})
+        elif m := re.fullmatch(r"(\d+)strides?", t):
+            out.append({"strides": int(m[1])})
+        elif m := re.fullmatch(num + r"km(wu|warmup|warm-up|cd|cooldown|cool-down)", t):
+            out.append({"wu" if m[2].startswith("w") else "cd": float(m[1])})
+        elif m := re.fullmatch(num + r"(min|mins)(wu|warmup|warm-up|cd|cooldown|cool-down)", t):
+            out.append({"wu_min" if m[3].startswith("w") else "cd_min": float(m[1])})
+        elif m := re.fullmatch(num + r"(s|sec|secs|min|mins)(jog|rec|recovery|rest)?", t):
+            out.append({"rec_s": round(float(m[1]) * (60 if m[2].startswith("m") else 1))})
+        elif m := re.fullmatch(num + r"(km|m)(jog|rec|recovery)", t):
+            out.append({"run": float(m[1]) / (1000 if m[2] == "m" else 1), "pace": paces.get("recovery", "easy")})
+        elif m := re.fullmatch(num + r"(km|m|min|mins)(?:@(.+))?", t):
+            p = m[3] or "easy"
+            if p not in paces:
+                raise ValueError(f"unknown pace '{p}' in '{item}'. Use one of: {', '.join(plan['paces'])}")
+            if m[2] in ("km", "m"):
+                out.append({"run": float(m[1]) / (1000 if m[2] == "m" else 1), "pace": paces[p]})
+            else:
+                out.append({"min": float(m[1]), "pace": paces[p]})
+        else:
+            raise ValueError(f"didn't understand '{item}'. Example: 3km wu, 4x(2km @T, 90s jog), 2km cd")
+    if not out:
+        raise ValueError("no steps")
+    return out
+
+
+KINDS = ("run", "race", "bike", "strength", "rest")
+
+
+def build_session(plan, f, base=None):
+    """A session from the edit form's fields, checked."""
+    kind = f.get("kind")
+    if kind not in KINDS:
+        raise ValueError("pick run, bike, strength or rest")
+    day = str(f.get("date") or "")[:10]
+    date.fromisoformat(day)
+    if not (plan["_weeks"][0]["start"] <= day <= plan["race_date"]):
+        raise ValueError(f"the date must be between {plan['_weeks'][0]['start']} and race day")
+    names = {"run": "Run", "race": "Race", "bike": "Gym bike", "strength": "Strength", "rest": "Rest day"}
+    s = {"kind": kind, "title": (str(f.get("title") or "").strip() or names[kind])[:80],
+         "date": day, "desc": str(f.get("desc") or "").strip()[:600]}
+    if kind in ("run", "race"):
+        text = str(f.get("steps") or "").strip()
+        if text:
+            steps = parse_steps(text, plan)
+        else:
+            km = float(f.get("km") or 0)
+            pace = f.get("pace") or "easy"
+            if not 0 < km <= 60:
+                raise ValueError("distance must be between 0 and 60 km")
+            if pace not in plan["paces"]:
+                raise ValueError("unknown pace")
+            steps = [{"run": km, "pace": pace}]
+        s["steps"], s["km"] = steps, round(steps_km(steps, plan), 1)
+        if not 0 < s["km"] <= 60:
+            raise ValueError("the steps add up to more than 60 km")
+        if not f.get("send", True):
+            s["nopush"] = True
+        if base and base.get("kind") == kind and base.get("flag"):
+            s["flag"] = base["flag"]
+    elif kind == "bike":
+        s["min"] = int(float(f.get("min") or 0))
+        if not 0 < s["min"] <= 600:
+            raise ValueError("minutes must be between 1 and 600")
+    elif kind == "strength":
+        s["block"] = f.get("block") if f.get("block") in plan.get("strength", {}) else next(iter(plan.get("strength", {"A": 0})))
+        s["min"] = int(float(f.get("min") or 40))
+    return s
+
+
+def find_by_key(plan, key):
+    for w in plan["_weeks"]:
+        for s in w["sessions"]:
+            if s.get("key") == key:
+                return s
+    return None
+
+
+def save_edit(conn, plan, action, key=None, fields=None):
+    """action: save (change a session), add (new session), delete, reset (back to plan.json)."""
+    apply_swaps(plan, conn)
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    if action == "add":
+        s = build_session(plan, fields or {})
+        s["pinned"] = True
+        key = "a:" + uuid.uuid4().hex[:10]
+        with conn:
+            conn.execute("INSERT INTO plan_edit (key, data, deleted, created) VALUES (?, ?, 0, ?)", (key, json.dumps(s), now))
+        return key
+    base = find_by_key(plan, key or "")
+    if action == "reset":
+        with conn:
+            conn.execute("DELETE FROM plan_edit WHERE key = ? AND key LIKE 'o:%'", (key,))
+        return key
+    if not base:
+        raise ValueError("that session isn't in the plan any more; reload the page")
+    if action == "delete":
+        with conn:
+            if key.startswith("a:"):
+                conn.execute("DELETE FROM plan_edit WHERE key = ?", (key,))
+            else:
+                conn.execute("INSERT OR REPLACE INTO plan_edit (key, data, deleted, created) VALUES (?, NULL, 1, ?)", (key, now))
+        return key
+    if action != "save":
+        raise ValueError("unknown action")
+    s = build_session(plan, fields or {}, base)
+    if s["date"] == base["date"]:
+        # date unchanged: store the day it had before any swap, so the swap still applies
+        s["date"] = base.get("base_date", base["date"])
+        if base.get("pinned"):
+            s["pinned"] = True
+    else:
+        s["pinned"] = True
+    with conn:
+        conn.execute("INSERT OR REPLACE INTO plan_edit (key, data, deleted, created) VALUES (?, ?, 0, ?)", (key, json.dumps(s), now))
+    return key
+
+
 def all_sessions(plan):
     return [s for w in plan["_weeks"] for s in w["sessions"]]
 
@@ -217,6 +465,10 @@ def describe_steps(steps, plan):
             parts.append(f"{s['strides']} × 20 s strides")
         elif "rec_s" in s:
             parts.append(f"{s['rec_s'] // 60} min jog" if s["rec_s"] % 60 == 0 else f"{s['rec_s']} s jog")
+        elif "wu_min" in s:
+            parts.append(f"{s['wu_min']:g} min warm-up")
+        elif "cd_min" in s:
+            parts.append(f"{s['cd_min']:g} min cool-down")
         elif "wu" in s:
             parts.append(f"{s['wu']:g} km warm-up")
         elif "cd" in s:
@@ -282,6 +534,10 @@ def evaluate(plan, conn, on=None):
         run_days = {s["date"] for s in w["sessions"] if s["kind"] in ("run", "race")}
         for s in w["sessions"]:
             s["text"] = session_text(s, plan)
+            if s.get("steps"):
+                s["steps_text"] = steps_to_text(s["steps"])
+                if len(s["steps"]) == 1 and "run" in s["steps"][0]:
+                    s["simple_pace"] = s["steps"][0].get("pace", "easy")
             s["pushed"] = (s["date"], s["slot"]) in pushed
             s["future"] = s["date"] > t
             s["today"] = s["date"] == t
@@ -481,6 +737,10 @@ def _garmin_steps(steps, plan, order):
         elif "rec_s" in s:
             out.append(_step(order(), "recovery", END_TIME, s["rec_s"]))
             secs += s["rec_s"]
+        elif "wu_min" in s or "cd_min" in s:
+            mins = s.get("wu_min", s.get("cd_min"))
+            out.append(_step(order(), "warmup" if "wu_min" in s else "cooldown", END_TIME, mins * 60))
+            secs += mins * 60
         elif "wu" in s or "cd" in s:
             km = s.get("wu", s.get("cd"))
             out.append(_step(order(), "warmup" if "wu" in s else "cooldown", END_DIST, km * 1000))

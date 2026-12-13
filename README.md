@@ -157,6 +157,9 @@ week-by-week plan written in `plan.json` and shows:
   at a glance
 - **an injury check-in**: a daily 0-10 pain score that turns the week green, amber
   or red. Amber drops the week's target to the previous week's distance
+- **edit sessions**: change any session's type, date, distance, pace, workout steps or
+  notes, add new sessions or delete them, and reset to the original plan. Workout steps
+  use a short form such as `3km wu, 5x(1km @T, 90s jog), 2km cd`
 - **swap days**: swap any day with another day in the same week, rest days included
 - **an every-other-day mode** for the early weeks: a switch that replaces back-to-back
   run days with fewer, longer runs, where the plan has that version
@@ -184,7 +187,8 @@ sets the session) can be marked `"nopush": true` in `plan.json`.
 Pi, copy it across with `scp`). It holds the race date, goal time, paces, the
 check-in rules and each week's sessions; change a pace once and every workout that
 uses it changes. [PLAN.md](PLAN.md) explains the file and lists every `plan.py`
-command. Ticks, check-ins and swaps are stored in `runs.db`.
+command. Ticks, check-ins, edits and swaps are stored in `runs.db`, so your plan file
+stays as you wrote it.
 
 ## Automatic backup: exported files
 

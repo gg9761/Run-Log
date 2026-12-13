@@ -311,6 +311,19 @@ def api_plan_swap():
     return jsonify(ok=True)
 
 
+@app.route("/api/plan/edit", methods=["POST"])
+def api_plan_edit():
+    local_only()
+    b = request.get_json(force=True, silent=True) or {}
+    try:
+        key = training_plan.save_edit(training_plan.db(), training_plan.load_plan(), str(b.get("action")),
+                                      b.get("key"), b.get("session") or {})
+    except (KeyError, ValueError, TypeError) as e:
+        return jsonify(ok=False, error=str(e)), 400
+    repush_soon()
+    return jsonify(ok=True, key=key)
+
+
 @app.route("/api/plan/mode", methods=["POST"])
 def api_plan_mode():
     local_only()
