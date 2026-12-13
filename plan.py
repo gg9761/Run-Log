@@ -8,7 +8,7 @@ Commands:
   python plan.py show                  this week's sessions and what's been done
   python plan.py push --days 7         send the next 7 days of runs and bike sessions to Garmin
   python plan.py unpush                remove the workouts this app sent that haven't happened yet
-  python plan.py checkin 2 --settled   log today's injury check-in (pain 0-10 on cough/sneeze)
+  python plan.py checkin 2 --settled   log today's injury check-in (pain 0-10)
   python plan.py preview W10 tue       print the Garmin workout JSON for one session (no upload)
   python plan.py mode alt              every-other-day running (no back-to-back days) in December/January
   python plan.py mode normal           back to the full plan
@@ -33,7 +33,7 @@ PLAN_PATH = os.environ.get("PLAN_PATH", os.path.join(BASE, "plan.json"))
 DB_PATH = os.environ.get("DB_PATH", "runs.db")
 DOW = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 DOW_NAME = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-BIKE_KEYS = ("cycling", "bik", "spin", "elliptical", "rowing", "cardio")
+BIKE_KEYS = ("cycling", "bik", "spin", "elliptical", "rowing", "row", "swim", "cardio", "stair", "ski")   # counts as bike or cross-training
 NAME_PREFIX = "LM"   # every workout this app uploads starts with this, e.g. "LM W10 Tue: ..."
 
 SCHEMA = """
@@ -228,6 +228,55 @@ def reset_swaps(conn, plan, day):
     return n
 
 
+# ---------- replacing the whole plan (plan creator) ----------
+
+def save_plan(conn, new_plan, clear=True, path=PLAN_PATH):
+    """Check a plan from the creator, back up the current plan.json, then write the new one.
+    Returns the backup's file name (or None if there was no plan before)."""
+    import shutil
+    import tempfile
+    if not isinstance(new_plan, dict):
+        raise ValueError("no plan sent")
+    for k in ("name", "race_date", "goal", "start", "paces", "weeks", "race_week"):
+        if k not in new_plan:
+            raise ValueError(f"the plan is missing '{k}'")
+    new_plan.setdefault("pain_rules", {"green_max": 2, "amber_max": 4, "green": "Follow the plan.",
+                                       "amber": "Repeat last week's volume, all easy.", "red": "Stop and get it checked."})
+    new_plan.setdefault("strength", {})
+    # it must load and every session must turn into a valid Garmin workout, in both modes
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as tmp:
+        json.dump(new_plan, tmp)
+    try:
+        for mode in ("normal", "alt"):
+            p = load_plan(tmp.name, mode=mode)
+            for w in p["_weeks"]:
+                for s in w["sessions"]:
+                    if s.get("kind") not in KINDS:
+                        raise ValueError(f"unknown session type '{s.get('kind')}' on {s['date']}")
+                    for st in s.get("steps") or []:
+                        if st.get("pace") and st["pace"] not in p["paces"]:
+                            raise ValueError(f"unknown pace '{st['pace']}' on {s['date']}")
+                    garmin_workout(p, w, s)
+    except (KeyError, TypeError, ValueError) as e:
+        raise ValueError(f"that plan doesn't work: {e}")
+    finally:
+        os.unlink(tmp.name)
+    backup = None
+    if os.path.exists(path):
+        folder = os.path.join(os.path.dirname(path) or ".", "plan-backups")
+        os.makedirs(folder, exist_ok=True)
+        backup = f"plan-{datetime.now().strftime('%Y%m%d-%H%M%S')}.json"
+        shutil.copy2(path, os.path.join(folder, backup))
+    with open(path + ".new", "w", encoding="utf-8") as f:
+        json.dump(new_plan, f, indent=1, ensure_ascii=False)
+    os.replace(path + ".new", path)
+    if clear:
+        with conn:
+            for t in ("plan_edit", "plan_swap", "plan_override"):
+                conn.execute(f"DELETE FROM {t}")
+    return backup
+
+
 # ---------- editing sessions ----------
 
 REC_PACE_S = 330   # jog-recovery pace assumed when estimating km
@@ -335,7 +384,7 @@ def parse_steps(text, plan, depth=0):
     return out
 
 
-KINDS = ("run", "race", "bike", "strength", "rest")
+KINDS = ("run", "race", "bike", "cross", "strength", "rest")
 
 
 def build_session(plan, f, base=None):
@@ -347,7 +396,7 @@ def build_session(plan, f, base=None):
     date.fromisoformat(day)
     if not (plan["_weeks"][0]["start"] <= day <= plan["race_date"]):
         raise ValueError(f"the date must be between {plan['_weeks'][0]['start']} and race day")
-    names = {"run": "Run", "race": "Race", "bike": "Gym bike", "strength": "Strength", "rest": "Rest day"}
+    names = {"run": "Run", "race": "Race", "bike": "Gym bike", "cross": "Cross-training", "strength": "Strength", "rest": "Rest day"}
     s = {"kind": kind, "title": (str(f.get("title") or "").strip() or names[kind])[:80],
          "date": day, "desc": str(f.get("desc") or "").strip()[:600]}
     if kind in ("run", "race"):
@@ -369,7 +418,7 @@ def build_session(plan, f, base=None):
             s["nopush"] = True
         if base and base.get("kind") == kind and base.get("flag"):
             s["flag"] = base["flag"]
-    elif kind == "bike":
+    elif kind in ("bike", "cross"):
         s["min"] = int(float(f.get("min") or 0))
         if not 0 < s["min"] <= 600:
             raise ValueError("minutes must be between 1 and 600")
@@ -557,7 +606,7 @@ def evaluate(plan, conn, on=None):
                     s["status"] = "done" if ratio >= 0.8 else "partial" if ratio >= 0.4 else "short"
                 elif s["date"] < t:
                     s["status"] = "missed"
-            elif s["kind"] == "bike":
+            elif s["kind"] in ("bike", "cross"):
                 b = [a for a in day_other if a["kind"] == "bike"]
                 if b:
                     mins = sum(a["min"] for a in b)
@@ -670,7 +719,7 @@ def page_data(conn, plan=None, on=None):
     alt_until = max((w["start"] for w in weeks if w.get("has_alt")), default=None)
     return {"mode": plan.get("_mode", "normal"), "alt_available": bool(alt_until and alt_until >= (on - timedelta(days=6)).isoformat()),
             "name": plan["name"], "race_date": plan["race_date"], "goal": plan["goal"],
-            "goal_pace": fmt_pace(goal / 42.195), "days_to_race": (race - on).days, "today": on.isoformat(),
+            "goal_pace": fmt_pace(goal / float(plan.get("distance_km", 42.195))), "days_to_race": (race - on).days, "today": on.isoformat(),
             "paces": plan["paces"], "pain_rules": plan["pain_rules"], "strength": plan["strength"],
             "weeks": weeks, "current": cur, "gate": g}
 
@@ -960,7 +1009,7 @@ def main():
     u.add_argument("day", help="any date in the week, YYYY-MM-DD")
     u.set_defaults(fn=cmd_unswap)
     c = sub.add_parser("checkin")
-    c.add_argument("pain", type=int, help="pain on a hard cough or sneeze, 0-10")
+    c.add_argument("pain", type=int, help="pain score, 0-10")
     c.add_argument("--settled", action="store_true", help="settled by the next morning")
     c.add_argument("--date", help="YYYY-MM-DD (default today)")
     c.add_argument("--note", default="")

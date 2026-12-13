@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan creator · Run Log</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#EEF0F6;--surface:#fff;--ink:#14182E;--mute:#5B6280;--line:#D9DDEA;--accent:#2B4EFF;--bar:#B9C3F5;--gold:#B87E00;--ok:#1B7F3B;--warn:#B3261E;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0F1224;--surface:#171B33;--ink:#EDEFFA;--mute:#9AA2C4;--line:#2A3052;--accent:#8EA2FF;--bar:#2F3A78;--gold:#F2B705;--ok:#7BD88F;--warn:#FF8A80;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0F1224;--surface:#171B33;--ink:#EDEFFA;--mute:#9AA2C4;--line:#2A3052;--accent:#8EA2FF;--bar:#2F3A78;--gold:#F2B705;--ok:#7BD88F;--warn:#FF8A80;color-scheme:dark}
+*,*::before,*::after{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 "DM Sans",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1180px;margin:0 auto;padding:20px 16px 48px}
+h1,h2,h3{font-family:"Bricolage Grotesque","DM Sans",system-ui,sans-serif;margin:0}
+h1{font-size:1.6rem;font-weight:800}h2{font-size:1.1rem;font-weight:700;margin-bottom:8px}h3{font-size:1rem}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.back{font-size:.9rem;text-decoration:none;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 14px;color:var(--ink)}
+.lede{color:var(--mute);margin:6px 0 18px;max-width:70ch}
+.cols{display:grid;grid-template-columns:minmax(0,430px) minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--surface);border-radius:14px;padding:16px;margin-bottom:14px}
+label{display:block;font-size:.8rem;color:var(--mute);margin-bottom:3px}
+input,select{width:100%;font:400 16px "DM Sans",sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:7px 9px}
+input[type=checkbox]{width:auto}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-bottom:10px;align-items:end}
+.hint{font-size:.8rem;color:var(--mute);margin:4px 0 0}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:3px;gap:2px;margin-bottom:10px}
+.seg button{border:0;background:none;color:var(--ink);font:500 .88rem "DM Sans",sans-serif;padding:6px 10px;border-radius:9px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.days{display:grid;gap:6px}
+.dayrow{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:8px;align-items:center}
+.dayrow b{font-size:.9rem}
+.chk{display:flex;gap:6px;align-items:center;font-size:.85rem;color:var(--mute)}
+.dayrow .chk{white-space:nowrap}
+.btn{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:8px 16px;font:500 .9rem "DM Sans",sans-serif;cursor:pointer}
+.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn:disabled{opacity:.5;cursor:default}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0}
+.stats dt{font-size:.8rem;color:var(--mute)}.stats dd{margin:0;font:800 1.5rem "Bricolage Grotesque",sans-serif}
+@media (max-width:520px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.warn{color:var(--warn);font-size:.9rem;margin:8px 0 0}
+svg{width:100%;height:auto;display:block}
+.ax{fill:var(--mute);font:11px "DM Sans",sans-serif}.grid{stroke:var(--line)}
+.ph-Return{fill:#9DB5A6}.ph-Base{fill:var(--bar)}.ph-Build{fill:#8DA0F5}.ph-Peak{fill:var(--accent)}.ph-Taper{fill:#F2A33A}.ph-Race{fill:#D8402C}
+.lg{display:flex;gap:14px;flex-wrap:wrap;font-size:.8rem;color:var(--mute);margin-top:6px}.lg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+details.wk{border-top:1px solid var(--line);padding:8px 0}
+details.wk summary{cursor:pointer;font-weight:700;display:flex;gap:8px;justify-content:space-between}
+details.wk summary span{font-weight:500;color:var(--mute);font-size:.9rem}
+table{width:100%;border-collapse:collapse;font-size:.88rem;margin-top:6px}
+td,th{text-align:left;padding:5px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:500;font-size:.78rem}
+td.n{text-align:right;white-space:nowrap}.note{color:var(--mute);font-size:.82rem}
+.k-rest td{color:var(--mute)}
+.paces input{padding:4px 6px;font-size:15px}
+#lrCard[data-s=standard] .lr-opt,#lrCard[data-s=none] .lr-opt{display:none}
+#lrCard:not([data-s=repeat]) .lr-rep,#lrCard:not([data-s=alternate]) .lr-alt,#lrCard[data-s=finish] .lr-blocks{display:none}
+.msg{font-size:.88rem;color:var(--mute);margin-top:8px}.msg.bad{color:var(--warn)}.msg.good{color:var(--ok)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Plan creator</h1><a class="back" href="/plan">← Training plan</a></header>
+<p class="lede">Fill in the boxes and the plan builds itself on the right, for a marathon or a half marathon. When it looks right, use it: it replaces your current plan (the old one is kept as a backup), and the coming week goes to your Garmin watch.</p>
+<div class="cols">
+<form id="f" autocomplete="off">
+  <div class="card"><h2>Race</h2>
+    <div class="row"><div><label for="rtype">Race</label><select id="rtype"><option value="42.195" selected>Marathon</option><option value="21.0975">Half marathon</option></select></div><div><label for="name">Race name</label><input id="name" value="London Marathon 2027"></div></div>
+    <div class="row"><div><label for="race">Race date</label><input type="date" id="race" value="2027-04-25"></div><div><label for="goal">Goal time (h:mm)</label><input id="goal" value="2:55" inputmode="numeric" placeholder="e.g. 3:30"></div></div>
+  </div>
+
+  <div class="card"><h2>Paces</h2>
+    <div class="seg" id="paceMode" role="group" aria-label="How to set paces"><button type="button" data-v="goal" aria-pressed="true">From goal time</button><button type="button" data-v="race" aria-pressed="false">From a recent race</button><button type="button" data-v="own" aria-pressed="false">My own</button></div>
+    <div id="raceBox" hidden><div class="row"><div><label for="rDist">Recent race</label><select id="rDist"><option value="5">5K</option><option value="10">10K</option><option value="21.0975" selected>Half marathon</option><option value="42.195">Marathon</option></select></div><div><label for="rTime">Time</label><input id="rTime" value="1:23:30" inputmode="numeric"></div></div>
+      <p class="hint">Easy, threshold and interval paces come from this race. Race pace still comes from your goal.</p></div>
+    <table class="paces" id="paceTable"></table>
+  </div>
+
+  <div class="card"><h2>Weeks and distance</h2>
+    <div class="row"><div><label for="weeks">Plan length (weeks, incl. race week)</label><input type="number" id="weeks" value="16" min="8" max="24"></div><div><label for="ret">Return-to-running weeks before it</label><input type="number" id="ret" value="3" min="0" max="6"></div></div>
+    <div class="row"><div><label for="cur">Current km per week</label><input type="number" id="cur" value="22" min="5" max="200"></div><div><label for="peak">Peak km per week</label><input type="number" id="peak" value="105" min="20" max="250"></div></div>
+    <p class="hint" id="peakHint" style="margin:-4px 0 10px"></p>
+    <div class="row"><div><label for="maxLong">Longest run (km)</label><input type="number" id="maxLong" value="34" min="12" max="40"></div><div><label for="cut">Deload week every</label><select id="cut"><option value="3">3 weeks</option><option value="4" selected>4 weeks</option></select></div><div><label for="taper">Taper weeks before race week</label><select id="taper"><option value="1" selected>1</option><option value="2">2</option><option value="3">3</option></select></div></div>
+  </div>
+
+  <div class="card"><h2>Your week</h2>
+    <p class="hint" style="margin:0 0 10px">What each day is for. Easy days share whatever distance is left each week.</p>
+    <div class="days" id="days"></div>
+    <div class="row" style="margin-top:12px"><div><label for="mpFrom">Race-pace runs start in week</label><input type="number" id="mpFrom" value="5" min="1" max="24"></div></div>
+    <div class="row"><div><label for="bikeDay">Cross-training instead of running on</label><select id="bikeDay"></select></div><div><label for="bikeWeeks">…for the first (weeks)</label><input type="number" id="bikeWeeks" value="4" min="0" max="24"></div></div>
+    <p class="hint" style="margin:-4px 0 10px">Cross-training means a bike, rowing machine, swimming, elliptical or similar, at an easy, steady effort.</p>
+    <div class="row"><div><label for="strides">Strides after the easy run on</label><select id="strides"></select></div></div>
+  </div>
+
+  <div class="card" id="lrCard"><h2>Long runs</h2>
+    <div class="row"><div style="grid-column:1/-1"><label for="lrStyle">Race-pace work in long runs</label><select id="lrStyle">
+      <option value="standard">Standard mix (steady or race-pace finish, alternating)</option>
+      <option value="finish">Finish at race pace</option>
+      <option value="repeat">Race-pace blocks with a jog between</option>
+      <option value="alternate">Alternating race pace and easy</option>
+      <option value="none">None: all long runs easy</option></select></div></div>
+    <div class="lr-opt">
+      <div class="row"><div><label for="lrFrom">From week</label><input type="number" id="lrFrom" value="9" min="1" max="24"></div><div><label for="lrEvery">How often</label><select id="lrEvery"><option value="2" selected>Every other long run</option><option value="1">Every long run</option></select></div></div>
+      <div class="row"><div><label for="lrBlock" id="lrBlockLab">Race-pace block (km)</label><input type="number" id="lrBlock" value="5" min="1" max="21" step="0.5"></div>
+        <div class="lr-rep"><label for="lrJog">Jog between blocks (min)</label><input type="number" id="lrJog" value="3" min="0.5" max="10" step="0.5"></div>
+        <div class="lr-alt"><label for="lrEasy">Easy between blocks (km)</label><input type="number" id="lrEasy" value="5" min="0.5" max="10" step="0.5"></div>
+        <div class="lr-blocks"><label for="lrMax">Up to (blocks)</label><input type="number" id="lrMax" value="5" min="1" max="10"></div></div>
+      <div class="row"><div><label for="lrWu">Warm-up (km, 0 for none)</label><input type="number" id="lrWu" value="3" min="0" max="10" step="0.5"></div><div><label for="lrCd">Cool-down (km, 0 for none)</label><input type="number" id="lrCd" value="2" min="0" max="10" step="0.5"></div></div>
+    </div>
+    <label class="chk" style="color:var(--ink)"><input type="checkbox" id="lrRehearsal" checked> <span id="lrRehLab">Keep the dress rehearsal two weeks out (16 km at race pace)</span></label>
+    <p class="hint" id="lrExample"></p>
+  </div>
+
+  <div class="card"><h2>Options</h2>
+    <label class="chk" style="color:var(--ink)"><input type="checkbox" id="alt" checked> Also make an every-other-day version (no back-to-back runs)</label>
+    <div class="row" style="margin-top:8px"><div><label for="altWeeks">…for return weeks plus the first (weeks)</label><input type="number" id="altWeeks" value="4" min="0" max="12"></div></div>
+    <div class="row"><div style="grid-column:1/-1"><label for="painQ">Injury check-in question</label><input id="painQ" value="Pain in the injured area"></div></div>
+  </div>
+</form>
+
+<div>
+  <div class="card"><dl class="stats" id="stats"></dl><div id="warns"></div></div>
+  <div class="card"><h2>Weekly distance</h2><div id="chart"></div>
+    <div class="lg"><span><i class="ph-Return" style="background:#9DB5A6"></i>Return</span><span><i style="background:var(--bar)"></i>Base</span><span><i style="background:#8DA0F5"></i>Build</span><span><i style="background:var(--accent)"></i>Peak</span><span><i style="background:#F2A33A"></i>Taper</span><span><i style="background:#D8402C"></i>Race</span></div></div>
+  <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0">Every week</h2><div class="seg" id="viewSeg" style="margin:0"><button type="button" data-v="normal" aria-pressed="true">Full plan</button><button type="button" data-v="alt" aria-pressed="false">Every other day</button></div></div><div id="weeksOut"></div></div>
+  <div class="card"><h2>Use this plan</h2>
+    <label class="chk" style="color:var(--ink)"><input type="checkbox" id="clear" checked> Clear my edits, swaps and ticks-by-hand from the old plan</label>
+    <p class="hint">Nothing changes until you press Use this plan and confirm. Check-ins and synced runs are kept, and your current plan is saved as a backup first.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn primary" id="use">Use this plan</button><button class="btn" id="dl">Download plan.json</button></div>
+    <p class="msg" id="useMsg"></p>
+  </div>
+</div>
+</div>
+</main>
+
+<script>
+/* ---------- the plan generator (same rules as the hand-built plan) ---------- */
+var RL = (function(){
+'use strict';
+var DOW=['mon','tue','wed','thu','fri','sat','sun'];
+function sec(t){var p=String(t).trim().split(':').map(Number);if(p.some(isNaN))return NaN;return p.length===3?p[0]*3600+p[1]*60+p[2]:p.length===2?p[0]*60+p[1]:p[0]}
+/* goal time is hours:minutes (seconds optional) */
+function goalSec(t){var p=String(t).trim().split(':').map(Number);if(p.length<2||p.length>3||p.some(isNaN))return NaN;return p[0]*3600+p[1]*60+(p[2]||0)}
+function hmm(s){s=Math.round(s/60);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+function mmss(s){s=Math.round(s);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+function r1(x){return Math.round(x*10)/10}
+function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function addDays(s,n){var d=new Date(s+'T12:00:00');d.setDate(d.getDate()+n);return iso(d)}
+
+/* every pace = (marathon-equivalent pace) × ratio; half-width of the range in seconds.
+   A half-marathon goal is turned into its marathon equivalent with Riegel's formula (time × distance ratio^1.06). */
+var RATIO={recovery:[1.34,15],easy:[1.25,15],long:[1.205,15],steady:[1.075,7],MP:[1,3],HMP:[0.955,3],T:[0.935,3],'10K':[0.905,3],I:[0.87,3],'3K':[0.835,3]};
+function estimatePaces(c){
+  var dist=+c.raceKm||42.195, rp=dist<30?'HMP':'MP', g=goalSec(c.goal);
+  var goalPace=g/dist, base=g*Math.pow(42.195/dist,1.06)/42.195;
+  if(c.paceMode==='race'){var t=sec(c.rTime),d=+c.rDist;if(t>0&&d>0)base=t*Math.pow(42.195/d,1.06)/42.195}
+  var P={};Object.keys(RATIO).forEach(function(k){var m=k===rp?goalPace:base*RATIO[k][0],h=RATIO[k][1];P[k]=[mmss(m-h),mmss(m+h)]});
+  return P;
+}
+
+function generate(c){
+  var P=c.paceMode==='own'&&c.ownPaces?c.ownPaces:estimatePaces(c), warn=[];
+  var DIST=+c.raceKm||42.195, HALF=DIST<30, RP=HALF?'HMP':'MP', RPN=HALF?'half-marathon pace':'marathon pace', GS=goalSec(c.goal);
+  var mid=function(k){return (sec(P[k][0])+sec(P[k][1]))/2};
+  function km(st){var k=0;st.forEach(function(s){if(s.rep)k+=s.rep*km(s.of);else if(s.strides)k+=s.strides*(0.1+60/330);else if(s.rec_s!=null)k+=s.rec_s/330;else if(s.min!=null)k+=s.min*60/mid(s.pace||'easy');else k+=(s.wu||s.cd||s.run||0)});return k}
+  var Q='Only if the last check-in was green. If amber, run it easy.';
+  function W(title,steps,desc,flag){return {kind:'run',title:title,steps:steps,km:r1(km(steps)),desc:desc||'',flag:flag===undefined?Q:flag||undefined}}
+  function reps(n,step,rec){return {rep:n,of:[step,{rec_s:rec}]}}
+  function wc(main,wu,cd){return [{wu:wu||3}].concat(main,[{cd:cd||2}])}
+  function filler(pace,title){return {kind:'run',title:title||(pace==='recovery'?'Recovery run':'Easy run'),fill:true,pace:pace,desc:pace==='recovery'?'Very gentle.':'Relaxed, conversational.'}}
+  function bike(m){return {kind:'cross',title:'Cross-training '+m+' min',min:m,desc:'Bike, rowing machine, swimming or elliptical at an easy, steady effort (zone 2: you could talk in full sentences).'}}
+  function strength(b){return {kind:'strength',title:{A:'Strength A: foundation',B:'Strength B: build',C:'Strength C: maintain'}[b],block:b,min:b==='C'?25:40,desc:'After the run (same day), or later that day. See the exercise list.'}}
+  function rest(){return {kind:'rest',title:'Rest day',desc:'Day off. Walking and mobility are fine.'}}
+  function long(k,opt){opt=opt||{};var tail=opt.mp||opt.steady||0;
+    if(!tail)return {kind:'run',title:'Long run '+k+' km',km:k,steps:[{run:k,pace:'long'}],desc:'Easy long run. Practise fuelling after 60 minutes.'};
+    var cd=opt.mp&&k-tail>6?2:0, st=[{run:k-tail-cd,pace:'long'},{run:tail,pace:opt.mp?RP:'steady'}];if(cd)st.push({run:cd,pace:'easy'});
+    return W(opt.title||('Long run '+k+' km, '+tail+' km @ '+(opt.mp?RP:'steady')),st,opt.desc||'Easy first, then settle into the faster section. Practise race fuelling.')}
+  var LIB={
+    Base:[['Steady 5 km',wc([{run:5,pace:'steady'}],2,2),'Comfortably firm, not a race.'],['3 × 8 min threshold',wc([reps(3,{min:8,pace:'T'},120)]),'Comfortably hard, about 1-hour race effort.'],['4 × 8 min threshold',wc([reps(4,{min:8,pace:'T'},120)]),'Same effort, one more rep.']],
+    BaseCut:[['2 × 10 min threshold',wc([reps(2,{min:10,pace:'T'},150)]),'Controlled.']],
+    Build:[['6 × 1 km @ interval pace',wc([reps(6,{run:1,pace:'I'},90)]),'About 5K race effort.'],['4 × 2 km threshold',wc([reps(4,{run:2,pace:'T'},90)]),'Even splits.'],['5 × 1.6 km @ 10K pace',wc([reps(5,{run:1.6,pace:'10K'},90)]),'10K race effort.']],
+    BuildCut:[['3 × 3 km threshold',wc([reps(3,{run:3,pace:'T'},120)]),'Controlled threshold.'],['4 × 1.6 km threshold',wc([reps(4,{run:1.6,pace:'T'},90)]),'Sharpen, don\'t tire.']],
+    Peak:[['8 × 1 km @ interval pace',wc([reps(8,{run:1,pace:'I'},75)]),''],['3 × 4 km @ half-marathon pace',wc([reps(3,{run:4,pace:'HMP'},120)]),''],['5 × 2 km threshold',wc([reps(5,{run:2,pace:'T'},90)]),''],['6 × 1.6 km @ 10K pace',wc([reps(6,{run:1.6,pace:'10K'},90)]),'']],
+    Taper:[['3 × 3 km @ half-marathon pace',wc([reps(3,{run:3,pace:'HMP'},120)]),'Keep some pace while volume drops.']]
+  };
+
+  /* dates */
+  var race=c.race, rd=new Date(race+'T12:00:00'), raceMon=addDays(race,-((rd.getDay()+6)%7));
+  var N=Math.max(8,Math.min(24,+c.weeks||16)), R=Math.max(0,Math.min(6,+c.ret||0)), T=Math.max(1,Math.min(3,+c.taper||1));
+  var start=addDays(raceMon,-7*(N-1+R)), cur=Math.max(5,+c.cur||20), peak=Math.max(20,+c.peak||80), maxLong=Math.max(12,Math.min(40,+c.maxLong||32)), cutEvery=+c.cut||4;
+  if(isNaN(GS)||GS<(HALF?3300:7200))warn.push('Check the goal time: hours and minutes, e.g. '+(HALF?'1:45':'3:30')+'.');
+  var today=iso(new Date());if(start<today)warn.push('With these settings the plan would have started on '+start+'. Shorten it, or the early weeks are already past.');
+
+  /* weekly targets */
+  var pre=N-1-T, peakIdx=[pre-1,pre], isCut=function(i){return i%cutEvery===0&&i<pre-1}, s0=R?Math.min(cur*Math.pow(1.2,R+1),peak*0.5):Math.min(cur*1.15,peak*0.5);
+  var up=[];for(var i=1;i<=pre;i++)if(!isCut(i))up.push(i);
+  var tgt={},n=up.length,ratio=Math.pow(peak/s0,1/Math.max(1,n-1));
+  up.forEach(function(w,j){tgt[w]=j===n-1?peak:s0*Math.pow(ratio,j)});
+  for(i=1;i<=pre;i++)if(isCut(i))tgt[i]=tgt[i-1]*0.82;
+  var tf={1:[0.75],2:[0.85,0.68],3:[0.9,0.78,0.62]}[T];for(i=0;i<T;i++)tgt[pre+1+i]=peak*tf[i];
+  if(ratio>1.12)warn.push('That is a steep build: about '+Math.round((ratio-1)*100)+'% more each week. Consider a lower peak, more weeks, or more return weeks.');
+  var base=Math.max(2,Math.round(pre*0.27));
+  function phase(i){return i>pre?'Taper':peakIdx.indexOf(i)>=0?'Peak':i<=base?'Base':'Build'}
+
+  var layout=c.layout, out=[], longPrev=0, cntQ={}, mpIdx=0, buildIdx=0, lrCount=0;
+  var LR={style:c.lrStyle||'standard',from:+c.lrFrom||1,every:+c.lrEvery||1,block:+c.lrBlock||5,jog:+c.lrJog||3,easy:+c.lrEasy||5,max:+c.lrMax||5,wu:Math.max(0,+c.lrWu||0),cd:Math.max(0,+c.lrCd||0),rehearsal:c.lrRehearsal!==false};
+  /* a long run of k km with marathon-pace work in the chosen style */
+  function mpLong(k){
+    var avail=k-LR.wu-LR.cd, st=[], title, B=LR.block, n, lead, gap;
+    if(LR.wu)st.push({wu:LR.wu});
+    if(LR.style==='finish'||avail<B+1){var tail=LR.style==='finish'?Math.max(1,Math.min(B,avail-1)):Math.min(B,Math.max(2,Math.round(avail*0.4)));lead=r1(avail-tail);if(lead>=0.5)st.push({run:lead,pace:'long'});st.push({run:tail,pace:RP});title='Long run '+k+' km, last '+tail+' km @ '+RP}
+    else{gap=LR.style==='repeat'?LR.jog*60/330:LR.easy;n=Math.max(1,Math.min(LR.max,Math.floor((avail+gap)/(B+gap))));lead=r1(avail-n*B-(n-1)*gap);if(lead>=0.5)st.push({run:lead,pace:'long'});
+      if(LR.style==='repeat'){st.push({rep:n,of:[{run:B,pace:RP},{rec_s:Math.round(LR.jog*60)}]});title='Long run '+k+' km: '+n+' × '+B+' km @ '+RP+', '+LR.jog+' min jog'}
+      else{for(var j=0;j<n;j++){st.push({run:B,pace:RP});if(j<n-1)st.push({run:LR.easy,pace:'long'})}title='Long run '+k+' km: '+n+' × '+B+' km @ '+RP+' / '+LR.easy+' km easy'}}
+    if(LR.cd)st.push({cd:LR.cd});
+    var s=W(title,st,'Race-pace sections at '+P[RP][0]+'-'+P[RP][1]+'/km; everything else relaxed. Practise race fuelling.');s.km=k;return s}
+  function styledLong(i,k,fallback){
+    if(LR.style==='standard')return fallback();
+    if(LR.style==='none'||i<LR.from)return long(k);
+    lrCount++;return (lrCount-1)%LR.every===0?mpLong(k):long(k)}
+  function fill(days,target){
+    var all=[];DOW.forEach(function(d){(days[d]||[]).forEach(function(s){all.push(s)})});
+    var fixed=all.filter(function(s){return (s.kind==='run'||s.kind==='race')&&!s.fill}).reduce(function(a,s){return a+(s.km||0)},0);
+    var fl=all.filter(function(s){return s.fill}),wt=function(s){return s.pace==='recovery'?0.8:1},tw=fl.reduce(function(a,s){return a+wt(s)},0),left=target-fixed;
+    fl.forEach(function(s){var k=Math.max(s.pace==='recovery'?5:6,Math.round(left*wt(s)/tw));s.km=k;var st=[{run:k-(s.strides?r1(s.strides*0.28):0),pace:s.pace}];st[0].run=r1(st[0].run);if(s.strides)st.push({strides:s.strides});s.steps=st;delete s.fill;delete s.pace});
+  }
+  function weekKm(days){var t=0;DOW.forEach(function(d){(days[d]||[]).forEach(function(s){if(s.kind==='run'||s.kind==='race')t+=s.km||0})});return r1(t)}
+  function prevRole(d){return layout[DOW[(DOW.indexOf(d)+6)%7]].role}
+
+  /* return weeks */
+  var runDays=DOW.filter(function(d){return ['easy','long','workout','mp'].indexOf(layout[d].role)>=0});
+  var prio=['long','workout','mp','easy'];
+  var ordered=runDays.filter(function(d){return !(d===c.bikeDay&&+c.bikeWeeks>0&&layout[d].role!=='long')}).slice().sort(function(a,b){return prio.indexOf(layout[a].role)-prio.indexOf(layout[b].role)});
+  for(var r=1;r<=R;r++){
+    var t=cur*Math.pow(s0/cur,r/(R+1)), keep=ordered.slice(0,Math.min(runDays.length,2+r)), days={};
+    DOW.forEach(function(d){var L=layout[d],ss=[];
+      if(d===c.bikeDay&&+c.bikeWeeks>0&&L.role!=='rest'&&L.role!=='long')ss.push(bike(40+5*(r-1)));
+      else if(keep.indexOf(d)>=0)ss.push(L.role==='long'?long(Math.max(8,Math.round(t*0.38))):filler(prevRole(d)==='long'?'recovery':'easy'));
+      else if(L.role==='cross')ss.push(bike(40));
+      if(L.strength)ss.push(strength('A'));
+      days[d]=ss.length?ss:[rest()]});
+    fill(days,t);
+    out.push({label:'P'+r,phase:'Return',focus:r===1?'Build frequency gently. Everything easy.':'All easy, one more run than last week.',days:days});
+  }
+
+  /* main weeks */
+  for(i=1;i<=N-1;i++){
+    var ph=phase(i), cut=isCut(i), t2=tgt[i], days2={}, ti=i-1-pre;
+    var L2;
+    var RD=HALF?{taperL:14,taperMp:5,taperL2:12,rehMp:8,rehEnd:2,peakMp:5,mpTail:4,steady:3,minL:10}:{taperL:21,taperMp:12,taperL2:16,rehMp:16,rehEnd:4,peakMp:8,mpTail:8,steady:k0=>k0>=28?5:4,minL:12};
+    var rehK=maxLong-4;
+    if(ph==='Taper')L2=ti===0?styledLong(i,RD.taperL,function(){return long(RD.taperL,{mp:RD.taperMp})}):long(RD.taperL2);
+    else if(ph==='Peak'&&i===pre&&(LR.rehearsal||LR.style==='standard'))L2=W('Dress rehearsal: '+rehK+' km with '+RD.rehMp+' km @ '+RP,[{run:rehK-RD.rehMp-RD.rehEnd,pace:'long'},{run:RD.rehMp,pace:RP},{run:RD.rehEnd,pace:'easy'}],'Full race kit, race breakfast and race gels.');
+    else if(ph==='Peak')L2=styledLong(i,i===pre-1?maxLong:rehK,function(){return long(maxLong,{mp:RD.peakMp})});
+    else if(cut)L2=long(Math.max(RD.minL,Math.round(longPrev*0.75)));
+    else{var k=Math.min(maxLong-2,Math.max(longPrev+1,Math.round(t2*0.3)));if(ph==='Build'){buildIdx++;var bi=buildIdx;L2=styledLong(i,k,function(){var sd=typeof RD.steady==='function'?RD.steady(k):RD.steady;return t2>=0.75*peak&&bi%2===0?long(k,{mp:RD.mpTail}):t2>=0.65*peak&&bi%2===1?long(k,{steady:sd}):long(k)})}else L2=styledLong(i,k,function(){return long(k)})}
+    if(!cut&&ph!=='Taper')longPrev=L2.km;
+    DOW.forEach(function(d){var L=layout[d],ss=[],role=L.role;
+      var bikeNow=d===c.bikeDay&&i<=+c.bikeWeeks&&['rest','long'].indexOf(role)<0;
+      if(bikeNow)ss.push(bike(Math.min(60,45+5*(i-1))));
+      else if(role==='long')ss.push(L2);
+      else if(role==='workout'){var key=ph+(cut?'Cut':''),lib=HALF&&ph==='Taper'?[['5 × 1 km @ 10K pace',wc([reps(5,{run:1,pace:'10K'},90)]),'Sharp but short.']]:LIB[key]||LIB[ph];cntQ[key]=(cntQ[key]||0);var q=lib[cntQ[key]%lib.length];cntQ[key]++;ss.push(W(q[0],q[2]?q[1]:q[1],q[2]))}
+      else if(role==='mp'){if(ph==='Base'||i<+c.mpFrom||cut)ss.push(filler('easy'));
+        else if(HALF){var HR=[[2,3],[3,3],[2,5],[3,4],[4,3],[2,6],[1,10]],hr=ph==='Taper'?[2,3]:ph==='Peak'&&i===pre-1?[3,4]:HR[Math.min(mpIdx++,HR.length-1)];
+          if(ph==='Peak'&&i===pre)ss.push(filler('easy','Medium-long run'));
+          else ss.push(W(hr[0]===1?(hr[1]+5)+' km with '+hr[1]+' km @ HMP':hr[0]+' × '+hr[1]+' km @ half-marathon pace',hr[0]===1?[{wu:3},{run:hr[1],pace:'HMP'},{cd:2}]:wc([reps(hr[0],{run:hr[1],pace:'HMP'},120)]),'Goal race pace, controlled.'))}
+        else if(ph==='Taper')ss.push(W('14 km with 8 km @ MP',[{wu:3},{run:8,pace:'MP'},{cd:3}],'',null));
+        else if(ph==='Peak'&&i===pre-1)ss.push(W('17 km with 3 × 4 km @ MP',[{wu:3},reps(3,{run:4,pace:'MP'},90),{cd:3}],''));
+        else if(ph==='Peak')ss.push(filler('easy','Medium-long run'));
+        else{var m=Math.min(12,Math.round(5+mpIdx*1.5));mpIdx++;ss.push(W((m+7)+' km with '+m+' km @ MP',[{wu:4},{run:m,pace:'MP'},{cd:3}],'Settle into goal pace.'))}}
+      else if(role==='easy'){var f=filler(['long','workout','mp'].indexOf(prevRole(d))>=0?'recovery':'easy');if(d===c.strides){f.strides=6;f.title='Easy run + 6 strides';f.desc+=' Finish with 6 × 20 s strides on the flat.'}ss.push(f)}
+      else if(role==='cross')ss.push(bike(45));
+      if(L.strength)ss.push(strength(ph==='Base'?'A':ph==='Build'?'B':'C'));
+      days2[d]=ss.length?ss:[rest()]});
+    fill(days2,t2);
+    var focus={Base:'Aerobic base: mostly easy, short threshold work.',Build:'Building volume and marathon-pace work.',Peak:'Biggest weeks.',Taper:'Volume down, keep some pace.'}[ph];
+    out.push({label:String(i),phase:ph,focus:cut?'Deload week: less volume to absorb the work.':focus,days:days2});
+  }
+
+  /* every-other-day versions */
+  if(c.alt){var altN=R+Math.max(0,+c.altWeeks||0);
+    out.slice(0,altN).forEach(function(w){
+      var days=JSON.parse(JSON.stringify(w.days)), target=weekKm(w.days);
+      var rdays=DOW.filter(function(d){return days[d].some(function(s){return s.kind==='run'})});
+      var pr=function(d){var s=days[d].filter(function(x){return x.kind==='run'})[0];return /^Long/.test(s.title)?0:s.steps&&s.steps.length>1?1:2};
+      var kept=[];rdays.slice().sort(function(a,b){return pr(a)-pr(b)}).forEach(function(d){var ix=DOW.indexOf(d);if(kept.length<3&&!kept.some(function(k){var j=DOW.indexOf(k);return Math.abs(j-ix)===1||Math.abs(j-ix)===6}))kept.push(d)});
+      rdays.forEach(function(d){if(kept.indexOf(d)<0){var others=days[d].filter(function(s){return s.kind!=='run'});days[d]=(+c.bikeWeeks>0?[bike(45)]:[]).concat(others);if(!days[d].length)days[d]=[rest()]}});
+      var fixedKm=0,flex=[];kept.forEach(function(d){days[d].forEach(function(s){if(s.kind!=='run')return;if(s.steps&&s.steps.length>1)fixedKm+=s.km;else flex.push(s)})});
+      var goal=Math.round(target*0.92)-fixedKm, cur2=flex.reduce(function(a,s){return a+s.km},0);
+      flex.forEach(function(s){var k=Math.round(s.km*Math.max(1,goal/Math.max(1,cur2)));if(/^Long/.test(s.title))k=Math.min(k,maxLong-6);else k=Math.min(k,16);s.km=k;s.steps=[{run:k,pace:s.steps[0].pace}];if(/^Long run/.test(s.title))s.title='Long run '+k+' km'});
+      w.alt={target_km:weekKm(days),focus:'Every other day: no back-to-back runs, fewer but longer runs.',days:days};
+    });
+  }
+  out.forEach(function(w){w.target_km=weekKm(w.days)});
+
+  /* race week */
+  var RW=HALF?{q:[2,2],e:6,sh:3}:{q:[2,3],e:8,sh:4}, rk=r1(DIST);
+  var rw=[{days_before:6},{days_before:5,s:W((RW.q[0]*RW.q[1]+4+1)+' km with '+RW.q[0]+' × '+RW.q[1]+' km @ '+RP,[{wu:2},reps(RW.q[0],{run:RW.q[1],pace:RP},120),{cd:2}],'Feel the rhythm, nothing more.',null)},
+    {days_before:4,s:{kind:'run',title:'Easy run',km:RW.e,steps:[{run:RW.e,pace:'easy'}],desc:'Relaxed.'}},
+    {days_before:3,s:W((HALF?6:7)+' km with 4 × 1 min @ '+RP,[{wu:3},reps(4,{min:1,pace:RP},60),{cd:2}],'',null)},{days_before:2},
+    {days_before:1,s:{kind:'run',title:'Shakeout + 4 strides',km:RW.sh,steps:[{run:r1(RW.sh-1.1),pace:'easy'},{strides:4}],desc:'Very easy.'}},
+    {days_before:0,s:{kind:'race',title:c.name||'Race',km:rk,steps:[{run:rk,pace:RP}],desc:'Goal '+hmm(GS)+': '+mmss(GS/DIST)+'/km, even splits. Halfway in about '+hmm(GS/2)+'.'}}];
+  var rsess=rw.map(function(x){var s=x.s||rest();var o={days_before:x.days_before};Object.keys(s).forEach(function(k){if(s[k]!==undefined)o[k]=s[k]});return o});
+  var raceWeek={label:String(N),phase:'Race',focus:'Sleep, carbs, nothing new. Race at '+mmss(GS/DIST)+'/km.',sessions:rsess,target_km:r1(rsess.reduce(function(a,s){return a+(s.km||0)},0))};
+
+  var clean=function(o){return JSON.parse(JSON.stringify(o))};
+  var plan={name:c.name||(HALF?'Half marathon plan':'Marathon plan'),race_date:race,distance_km:DIST,goal:hmm(GS)+':00',start:start,paces:P,
+    pain_rules:{question:c.painQ||'Pain in the injured area',green_max:2,amber_max:4,
+      green:'0-2/10 and settled by the next morning: follow the plan.',
+      amber:"3-4/10, or still there next morning: repeat last week's volume, swap workouts and strides for easy running, swap one run for cross-training.",
+      red:'5/10 or more, pain while running, or anything new and worrying: stop running and get it checked before going on.'},
+    weeks:clean(out),race_week:clean(raceWeek),strength:STRENGTH};
+  var all=out.map(function(w){return w.target_km});
+  var longest=0,mpKm=0;out.forEach(function(w){DOW.forEach(function(d){w.days[d].forEach(function(s){if(s.kind==='run'){longest=Math.max(longest,s.km||0);(function walk(st,mul){(st||[]).forEach(function(x){if(x.rep)walk(x.of,mul*x.rep);else if(x.pace===RP&&x.run)mpKm+=x.run*mul})})(s.steps,1)}})})});
+  return {plan:plan,warnings:warn,summary:{weeks:out.length+1,peak:Math.max.apply(null,all),longest:longest,mp:Math.round(mpKm),start:start}};
+}
+
+var STRENGTH={
+  A:{name:'Foundation',when:'Base weeks',note:'Breathe out on the effort. Stop any exercise that brings pain above 2/10.',exercises:[['Glute bridge (progress to single leg)','3 × 12'],['Split squat','3 × 8 each side'],['Calf raise, straight knee','3 × 15'],['Calf raise, bent knee','3 × 15'],['Dead bug','3 × 8 each side'],['Side plank','3 × 20-30 s each side'],['Copenhagen plank, short lever','3 × 15-20 s each side'],['Pallof press','3 × 10 each side']]},
+  B:{name:'Build',when:'Build weeks',note:'Heavier, fewer reps. Leave 2 reps in the tank.',exercises:[['Trap-bar deadlift or goblet squat','3 × 6'],['Romanian deadlift','3 × 8'],['Bulgarian split squat','3 × 8 each side'],['Single-leg calf raise, weighted','3 × 10 each side'],['Step-up to knee drive','3 × 8 each side'],['Copenhagen plank, long lever','3 × 20 s each side'],['Side plank with leg lift','3 × 8 each side'],['Dead bug with band','3 × 8 each side']]},
+  C:{name:'Maintain',when:'Peak and taper',note:'Same movements as B at about 70% of the load, two sets. Nothing new. None in race week.',exercises:[['Goblet squat','2 × 6'],['Romanian deadlift','2 × 6'],['Split squat','2 × 6 each side'],['Single-leg calf raise','2 × 10 each side'],['Copenhagen plank','2 × 20 s each side'],['Side plank','2 × 30 s each side']]}
+};
+return {generate:generate,estimatePaces:estimatePaces,DOW:DOW,sec:sec,goalSec:goalSec,hmm:hmm,mmss:mmss};
+})();
+
+/* ---------- the page ---------- */
+{
+const $=id=>document.getElementById(id);
+const DN={mon:'Mon',tue:'Tue',wed:'Wed',thu:'Thu',fri:'Fri',sat:'Sat',sun:'Sun'};
+const ROLES=[['rest','Rest'],['easy','Easy run'],['long','Long run'],['workout','Workout'],['mp','Race-pace run'],['cross','Cross-training']];
+const PNAMES={recovery:'Recovery',easy:'Easy',long:'Long run',steady:'Steady',MP:'Marathon pace',HMP:'Half-marathon pace',T:'Threshold','10K':'10K pace',I:'5K / interval','3K':'3K pace'};
+let layout={mon:{role:'rest'},tue:{role:'workout'},wed:{role:'easy',strength:true},thu:{role:'mp'},fri:{role:'easy'},sat:{role:'easy'},sun:{role:'long'}};
+let peakAuto=true, useArmed=false;
+/* typical peak weekly km for a marathon goal time (minutes -> km), from common plans */
+const PEAK_TABLE=[[140,160],[150,145],[165,125],[175,105],[185,95],[195,85],[210,75],[225,68],[240,60],[270,50],[300,45],[360,40]];
+const PEAK_HALF=[[65,130],[70,110],[75,95],[80,85],[85,75],[90,65],[100,55],[110,48],[120,42],[135,36],[150,32],[180,28]];
+const isHalf=()=>+$('rtype').value<30;
+function suggestPeak(goalSec){const m=goalSec/60;if(!(m>0))return null;let k;const PEAK_TABLE=isHalf()?PEAK_HALF:window.PEAK_FULL;
+  if(m<=PEAK_TABLE[0][0])k=PEAK_TABLE[0][1];else if(m>=PEAK_TABLE[PEAK_TABLE.length-1][0])k=PEAK_TABLE[PEAK_TABLE.length-1][1];
+  else for(let i=1;i<PEAK_TABLE.length;i++)if(m<=PEAK_TABLE[i][0]){const[a,ka]=PEAK_TABLE[i-1],[b,kb]=PEAK_TABLE[i];k=ka+(kb-ka)*(m-a)/(b-a);break}
+  const r=x=>Math.round(x/5)*5;return {km:r(k),lo:r(k*0.9),hi:r(k*1.1)}}
+let paceMode='goal', ownPaces=null, view='normal', result=null;
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+$('days').innerHTML=RL.DOW.map(d=>`<div class="dayrow"><b>${DN[d]}</b><select data-day="${d}" aria-label="${DN[d]}">${ROLES.map(r=>`<option value="${r[0]}"${layout[d].role===r[0]?' selected':''}>${r[1]}</option>`).join('')}</select><label class="chk"><input type="checkbox" data-str="${d}"${layout[d].strength?' checked':''}> Strength</label></div>`).join('');
+$('bikeDay').innerHTML='<option value="">No bike swap</option>'+RL.DOW.map(d=>`<option value="${d}"${d==='thu'?' selected':''}>${DN[d]}</option>`).join('');
+$('strides').innerHTML='<option value="">No strides</option>'+RL.DOW.map(d=>`<option value="${d}"${d==='sat'?' selected':''}>${DN[d]}</option>`).join('');
+
+window.PEAK_FULL=PEAK_TABLE;
+function cfg(){const v=id=>$(id).value;return {raceKm:v('rtype'),name:v('name'),race:v('race'),goal:v('goal'),paceMode,rDist:v('rDist'),rTime:v('rTime'),ownPaces,weeks:v('weeks'),ret:v('ret'),cur:v('cur'),peak:v('peak'),maxLong:v('maxLong'),cut:v('cut'),taper:v('taper'),
+  layout,mpFrom:v('mpFrom'),lrStyle:v('lrStyle'),lrFrom:v('lrFrom'),lrEvery:v('lrEvery'),lrBlock:v('lrBlock'),lrJog:v('lrJog'),lrEasy:v('lrEasy'),lrMax:v('lrMax'),lrWu:v('lrWu'),lrCd:v('lrCd'),lrRehearsal:$('lrRehearsal').checked,bikeDay:v('bikeDay'),bikeWeeks:v('bikeWeeks'),strides:v('strides'),alt:$('alt').checked,altWeeks:v('altWeeks'),painQ:v('painQ')}}
+
+function paceTable(P){
+  $('paceTable').innerHTML='<tr><th>Effort</th><th>Per km</th></tr>'+Object.keys(PNAMES).filter(k=>P[k]).map(k=>`<tr><td>${PNAMES[k]}</td><td>${paceMode==='own'?`<input data-pk="${k}" data-i="0" value="${esc(P[k][0])}" style="width:4.5em"> – <input data-pk="${k}" data-i="1" value="${esc(P[k][1])}" style="width:4.5em">`:esc(P[k][0])+'–'+esc(P[k][1])}</td></tr>`).join('');
+  $('paceTable').querySelectorAll('input').forEach(i=>i.onchange=()=>{ownPaces[i.dataset.pk][+i.dataset.i]=i.value.trim();run()});
+}
+
+function chart(weeks){
+  const n=weeks.length,max=Math.ceil(Math.max(...weeks.map(w=>w.km))/20)*20||20,Wd=600,H=190,LM=32,B=22,TOP=8,PH=H-B-TOP,bw=(Wd-LM)/n;
+  let s=`<svg viewBox="0 0 ${Wd} ${H}" role="img" aria-label="Planned km per week">`;
+  for(let v=0;v<=max;v+=max/4){const y=TOP+PH-PH*v/max;s+=`<line class="grid" x1="${LM}" x2="${Wd}" y1="${y}" y2="${y}"/><text class="ax" x="${LM-5}" y="${y+4}" text-anchor="end">${v}</text>`}
+  weeks.forEach((w,i)=>{const h=PH*w.km/max,x=LM+i*bw;s+=`<rect class="ph-${w.phase}" x="${x+bw*.15}" y="${TOP+PH-h}" width="${bw*.7}" height="${h}" rx="3"><title>Week ${esc(w.label)}: ${Math.round(w.km)} km</title></rect>`;if(n<=24||i%2===0)s+=`<text class="ax" x="${x+bw/2}" y="${H-6}" text-anchor="middle">${esc(w.label)}</text>`});
+  return s+'</svg>';
+}
+
+function stepsText(st){return (st||[]).map(s=>s.rep?`${s.rep} × (${stepsText(s.of)})`:s.strides?`${s.strides} strides`:s.rec_s!=null?(s.rec_s%60?s.rec_s+' s':s.rec_s/60+' min')+' jog':s.wu!=null?s.wu+' km warm-up':s.cd!=null?s.cd+' km cool-down':(s.min!=null?s.min+' min':s.run+' km')+(['long','easy','recovery'].includes(s.pace)?' easy':' @ '+s.pace)).join(', ')}
+
+function weeksOut(plan){
+  const start=plan.start,rows=[];
+  plan.weeks.forEach((w0,i)=>{const w=view==='alt'&&w0.alt?Object.assign({},w0,w0.alt):w0;const mon=new Date(start+'T12:00:00');mon.setDate(mon.getDate()+7*i);
+    rows.push(`<details class="wk"${i===0?' open':''}><summary>${w.label.startsWith('P')?'Return '+w.label.slice(1):'Week '+esc(w.label)} · ${esc(w.phase)}${view==='alt'&&w0.alt?' · every other day':''} · ${mon.getDate()} ${mon.toLocaleString('en-GB',{month:'short'})}<span>${Math.round(w.target_km)} km</span></summary><p class="note" style="margin:6px 0 0">${esc(w.focus)}</p><table>`+
+      RL.DOW.map(d=>w.days[d].map((s,j)=>`<tr class="k-${s.kind}"><td style="width:42px">${j?'':DN[d]}</td><td><b>${esc(s.title)}</b>${s.steps&&s.steps.length>1&&!s.nopush?`<div class="note">${esc(stepsText(s.steps))}</div>`:''}</td><td class="n">${s.km?s.km+' km':s.min?s.min+' min':''}</td></tr>`).join('')).join('')+'</table></details>')});
+  const rw=plan.race_week;rows.push(`<details class="wk"><summary>Week ${esc(rw.label)} · Race<span>${Math.round(rw.target_km)} km</span></summary><table>${rw.sessions.slice().sort((a,b)=>b.days_before-a.days_before).map(s=>`<tr class="k-${s.kind}"><td style="width:42px">${s.days_before?s.days_before+'d':'Race'}</td><td><b>${esc(s.title)}</b></td><td class="n">${s.km?s.km+' km':''}</td></tr>`).join('')}</table></details>`);
+  $('weeksOut').innerHTML=rows.join('');
+}
+
+function peakHint(){
+  const sg=suggestPeak(RL.goalSec($('goal').value));
+  if(!sg){$('peakHint').textContent='';return}
+  if(peakAuto&&+$('peak').value!==sg.km)$('peak').value=sg.km;
+  $('peakHint').innerHTML=`Suggested for ${esc(RL.hmm(RL.goalSec($('goal').value)))}: about ${sg.km} km (${sg.lo}–${sg.hi}).`+(peakAuto?'':` <button type="button" class="btn" id="usePeak" style="padding:2px 10px;font-size:.8rem">Use ${sg.km} km</button>`);
+  const u=$('usePeak');if(u)u.onclick=()=>{peakAuto=true;run()};
+}
+function run(){
+  try{
+    peakHint();
+    const c=cfg();
+    if(paceMode==='own'&&!ownPaces)ownPaces=RL.estimatePaces(Object.assign({},c,{paceMode:'goal'}));
+    result=RL.generate(c);window.RL_last=result;
+    paceTable(result.plan.paces);
+    const sm=result.summary;
+    $('stats').innerHTML=`<div><dt>Weeks</dt><dd>${sm.weeks}</dd></div><div><dt>Peak week</dt><dd>${Math.round(sm.peak)} km</dd></div><div><dt>Longest run</dt><dd>${sm.longest} km</dd></div><div><dt>${isHalf()?'Half-marathon pace':'Marathon pace'}</dt><dd>${sm.mp} km</dd></div>`;
+    $('warns').innerHTML=`<p class="hint">Starts ${esc(sm.start)} · race ${esc(result.plan.race_date)} · goal pace ${RL.mmss(RL.goalSec(c.goal)/(+c.raceKm))}/km</p>`+result.warnings.map(w=>`<p class="warn">${esc(w)}</p>`).join('');
+    const p=result.plan,wk=p.weeks.map(w=>({label:w.label,phase:w.phase,km:(view==='alt'&&w.alt?w.alt.target_km:w.target_km)})).concat([{label:p.race_week.label,phase:'Race',km:p.race_week.target_km}]);
+    $('chart').innerHTML=chart(wk);weeksOut(p);
+    $('viewSeg').hidden=!$('alt').checked;
+    $('lrCard').dataset.s=c.lrStyle;$('lrBlockLab').textContent=c.lrStyle==='finish'?'Race-pace km at the end':'Race-pace block (km)';
+    $('lrRehLab').textContent=`Keep the dress rehearsal two weeks out (${isHalf()?8:16} km at race pace)`;
+    const ex=p.weeks.map((w,i)=>({w,s:w.days[RL.DOW.find(d=>w.days[d].some(x=>/^Long run|^Dress/.test(x.title)))]})).find(x=>x.s&&c.lrStyle!=='standard'&&c.lrStyle!=='none'&&x.s.some(y=>/@ H?MP/.test(y.title)));
+    $('lrExample').textContent=ex?`First one: week ${ex.w.label}, ${ex.s.find(y=>/@ H?MP/.test(y.title)).km} km = ${stepsText(ex.s.find(y=>/@ H?MP/.test(y.title)).steps)}`:'';
+    const okGoal=RL.goalSec(c.goal)>=(isHalf()?3300:7200);$('use').disabled=!okGoal;$('dl').disabled=!okGoal;
+  }catch(e){$('warns').innerHTML=`<p class="warn">${esc(e.message)}</p>`}
+}
+
+$('f').addEventListener('input',e=>{if(e.target.id==='peak')peakAuto=false;if(useArmed){useArmed=false;$('use').textContent='Use this plan'}if(e.target.dataset.day)layout[e.target.dataset.day].role=e.target.value;if(e.target.dataset.str)layout[e.target.dataset.str].strength=e.target.checked;run()});
+$('f').addEventListener('submit',e=>e.preventDefault());
+$('rtype').addEventListener('change',()=>{const half=isHalf(),g=RL.goalSec($('goal').value),f=Math.pow(42.195/21.0975,1.06);
+  if(g>0)$('goal').value=RL.hmm(half?g/f:g*f);
+  $('maxLong').value=half?20:34;$('lrBlock').value=half?3:5;$('lrEasy').value=half?2:5;$('lrJog').value=half?2:3;$('lrFrom').value=half?5:9;
+  if(/marathon/i.test($('name').value)&&!/half/i.test($('name').value)&&half)$('name').value=$('name').value.replace(/marathon/i,'Half Marathon');
+  else if(!half)$('name').value=$('name').value.replace(/half marathon/i,'Marathon');
+  run()});
+$('paceMode').querySelectorAll('button').forEach(b=>b.onclick=()=>{paceMode=b.dataset.v;$('paceMode').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));$('raceBox').hidden=paceMode!=='race';if(paceMode!=='own')ownPaces=null;run()});
+$('viewSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{view=b.dataset.v;$('viewSeg').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));run()});
+$('use').onclick=()=>{const m=$('useMsg');if(!result)return;
+  if(!useArmed){useArmed=true;$('use').textContent='Tap again to replace your current plan';m.className='msg';m.textContent='This replaces your current plan with the one shown here. Your current plan is backed up first.';return}
+  useArmed=false;$('use').textContent='Use this plan';$('use').disabled=true;m.className='msg';m.textContent='Saving…';
+  fetch('/api/plan/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plan:result.plan,clear:$('clear').checked})})
+    .then(r=>r.json().then(j=>{if(!r.ok)throw new Error(j.error||'Server said '+r.status);return j}))
+    .then(j=>{m.className='msg good';m.innerHTML='Saved. Your old plan is backed up as '+esc(j.backup||'')+'. <a href="/plan">Open the plan</a>.'})
+    .catch(e=>{m.className='msg bad';m.textContent=e.message;$('use').disabled=false})};
+$('dl').onclick=()=>{if(!result)return;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(result.plan,null,1)],{type:'application/json'}));a.download='plan.json';a.click()};
+run();
+}
+</script>
+</body>
+</html>

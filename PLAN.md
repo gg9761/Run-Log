@@ -3,7 +3,7 @@
 Open `/plan` on the dashboard (or tap **Training plan →**). It shows:
 
 - **Days to race**, goal time and goal pace.
-- **Injury check-in**: pain 0-10 on a hard cough or sneeze, and whether yesterday's discomfort settled by morning. Green, amber or red, with what to do. Amber drops this week's target to last week's volume.
+- **Injury check-in**: a daily pain score (0-10; the question is set in plan.json), and whether yesterday's discomfort settled by morning. Green, amber or red, with what to do. Amber drops this week's target to last week's volume.
 - **This week**: each session with a tick once Garmin syncs. Runs count as done at 80% of the planned distance. A run done on a different day of the same week still counts. Gym bike and strength sessions tick off if you record them on the watch (indoor cycling or strength). Anything else you can mark by hand.
 - **Every other day**: a switch for December and January that removes back-to-back run days (three longer runs: Wednesday club, Friday, Sunday; bike and core between). Garmin updates when you switch. February onwards is the full plan either way.
 - **Edit sessions**: tap a session, then **Edit** to change its type, date (any day in the plan), title, distance and pace, workout steps, whether it goes to the watch, and notes. **+ Add a session** adds one; **Delete session** removes it (tap twice); **Reset to plan** undoes your edits. Edits are kept in `runs.db`, so `plan.json` never changes, and Garmin follows straight away.
@@ -39,6 +39,12 @@ Open `/plan` on the dashboard (or tap **Training plan →**). It shows:
    systemctl status runlog
    ```
 5. On your phone, open your Pi's Tailscale address with `/plan` on the end.
+
+## Making a new plan
+
+**Create a new plan** on the plan page opens the plan creator. It builds a whole marathon or half-marathon plan from your answers and shows it before anything is saved. **Use this plan** (tap twice) replaces `plan.json`; the old one is copied to `plan-backups/` first, and your edits, swaps and hand-ticks from the old plan are cleared unless you untick that box. Check-ins and synced runs are kept.
+
+Cross-training sessions (bike, rowing, swimming, elliptical) tick off from any of those activities on your watch. They aren't sent to the watch as workouts, since the activity varies.
 
 ## Changing the plan
 

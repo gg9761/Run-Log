@@ -94,7 +94,7 @@ details{margin-top:10px}
 .ef textarea.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
 .ef .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
 .ef .f-run,.ef .f-time,.ef .f-str{display:none}
-.ef[data-kind=run] .f-run,.ef[data-kind=race] .f-run,.ef[data-kind=bike] .f-time,.ef[data-kind=strength] .f-time,.ef[data-kind=strength] .f-str{display:block}
+.ef[data-kind=run] .f-run,.ef[data-kind=race] .f-run,.ef[data-kind=bike] .f-time,.ef[data-kind=cross] .f-time,.ef[data-kind=strength] .f-time,.ef[data-kind=strength] .f-str{display:block}
 .ef .chk{display:flex;gap:8px;align-items:center;font-size:.9rem}
 .ef .est{font-size:.82rem;color:var(--mute);margin-top:3px}.ef .est.bad{color:var(--warn)}
 .wkall{margin-top:8px;padding:12px 16px}.wkall summary{font-family:"Bricolage Grotesque",sans-serif}.wtab td{vertical-align:top;font-size:.88rem}.wtab td:first-child{width:36px}.k-rest b{font-weight:500;color:var(--mute)}
@@ -106,7 +106,7 @@ summary{cursor:pointer;font-weight:700}
 <main>
 <header>
   <h1>Training plan</h1>
-  <a class="back" href="/">← Run Log</a>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="back" href="/plan/new">Create a new plan</a><a class="back" href="/">← Run Log</a></div>
 </header>
 <div id="app"><p class="sub" style="margin-top:24px">Loading the plan…</p></div>
 </main>
@@ -143,7 +143,7 @@ window.RL_parseSteps=function(text){var st=parseSteps(text);return {steps:st,km:
 function editForm(s,day){
   var isNew=!s;s=s||{kind:'run',title:'',date:day,km:8,desc:''};
   var k=s.kind==='rest'?'run':s.kind,simple=!!s.simple_pace||isNew,h='<div class="ef" data-kind="'+k+'" data-key="'+(isNew?'':esc(s.key))+'" data-new="'+isNew+'">';
-  var kinds=[['run','Run'],['bike','Bike'],['strength','Strength'],['rest','Rest day']];if(s.kind==='race')kinds.unshift(['race','Race']);
+  var kinds=[['run','Run'],['bike','Bike'],['cross','Cross-training'],['strength','Strength'],['rest','Rest day']];if(s.kind==='race')kinds.unshift(['race','Race']);
   h+='<div class="row"><div><label for="efKind">Type</label><select id="efKind">'+kinds.map(function(o){return '<option value="'+o[0]+'"'+(o[0]===k?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select></div>';
   h+='<div><label for="efDate">Date</label><input type="date" id="efDate" value="'+esc(s.date)+'" min="'+D.weeks[0].start+'" max="'+D.race_date+'"></div></div>';
   h+='<div><label for="efTitle">Title</label><input type="text" id="efTitle" maxlength="80" value="'+esc(s.title)+'" placeholder="e.g. Easy run"></div>';
@@ -160,11 +160,11 @@ function editForm(s,day){
   return h+'</div><p class="msg" id="efMsg"></p></div>';
 }
 
-function qty(s){if(s.kind==='bike'||s.kind==='strength')return s.min?s.min+' min':'';return s.km?(+s.km).toFixed(s.km%1?1:0)+' km':''}
+function qty(s){if(s.kind==='bike'||s.kind==='cross'||s.kind==='strength')return s.min?s.min+' min':'';return s.km?(+s.km).toFixed(s.km%1?1:0)+' km':''}
 function render(){
   var h='';
   var dtr=D.days_to_race;
-  h+='<div class="hero"><div class="big">'+(dtr>0?dtr:'🏁')+(dtr>0?'<small>days to London</small>':'')+'</div></div>';
+  h+='<div class="hero"><div class="big">'+(dtr>0?dtr:'🏁')+(dtr>0?'<small>days to race day</small>':'')+'</div></div>';
   h+='<p class="sub">'+esc(D.name)+' · '+dshort(D.race_date)+' · goal '+esc(D.goal)+' = '+esc(D.goal_pace)+'/km</p>';
   h+=gateCard();
   h+=modeCard();
@@ -180,9 +180,9 @@ function render(){
 
 function gateCard(){
   var g=D.gate,lv=g.level,h='<section><h2>Injury check-in</h2><div class="card"><div class="gate"><span class="pill lv-'+lv+'">'+(lv==='unknown'?'No recent check-in':lv)+'</span><p>'+esc(g.advice)+'</p></div>';
-  if(g.last)h+='<p class="note" style="margin:8px 0 0">Last: '+dshort(g.last.date)+', '+g.last.pain+'/10 on cough or sneeze, '+(g.last.settled?'settled by morning':'not settled by morning')+(g.last.note?' · '+esc(g.last.note):'')+'</p>';
+  if(g.last)h+='<p class="note" style="margin:8px 0 0">Last: '+dshort(g.last.date)+', '+g.last.pain+'/10, '+(g.last.settled?'settled by morning':'not settled by morning')+(g.last.note?' · '+esc(g.last.note):'')+'</p>';
   if(g.history.length){h+='<div class="dots" aria-label="Recent check-ins, newest first">';g.history.slice(0,28).forEach(function(c){h+='<span class="d-'+c.level+'" title="'+dshort(c.date)+': '+c.pain+'/10"></span>'});h+='</div>'}
-  h+='<div class="form"><div><label>Pain on a hard cough or sneeze today (0-10)</label><div class="seg pain" id="painSeg">';
+  h+='<div class="form"><div><label>'+esc(D.pain_rules.question||'Pain in the injured area')+' today (0-10)</label><div class="seg pain" id="painSeg">';
   for(var i=0;i<=10;i++)h+='<button type="button" data-p="'+i+'" aria-pressed="'+(pain===i)+'">'+i+'</button>';
   h+='</div></div><div><label>Had yesterday\'s discomfort settled by this morning?</label><div class="seg" id="setSeg"><button type="button" data-s="1" aria-pressed="'+(settled===true)+'">Yes</button><button type="button" data-s="0" aria-pressed="'+(settled===false)+'">No</button></div></div>';
   h+='<div><label for="note">Note (optional)</label><input type="text" id="note" maxlength="300" placeholder="e.g. twinge after strides"></div><div><button class="btn primary" id="saveCheck">Save check-in</button><span class="msg" id="checkMsg"></span></div></div>';
@@ -193,7 +193,7 @@ function gateCard(){
 function modeCard(){
   if(!D.alt_available&&D.mode!=='alt')return '';
   var alt=D.mode==='alt';
-  return '<section><div class="card"><div class="wkh"><div><h3>Every other day</h3><p class="note" style="margin:2px 0 0">No back-to-back run days in December and January: three longer runs (Wed club, Fri, Sun) with bike and core between. Garmin updates when you switch.</p></div></div>'+
+  return '<section><div class="card"><div class="wkh"><div><h3>Every other day</h3><p class="note" style="margin:2px 0 0">No back-to-back run days in the early weeks: fewer, longer runs with cross-training or rest between. Garmin updates when you switch.</p></div></div>'+
     '<div class="seg" id="modeSeg" style="margin-top:10px"><button type="button" data-m="normal" aria-pressed="'+(!alt)+'">Full plan</button><button type="button" data-m="alt" aria-pressed="'+alt+'">Every other day</button></div><span class="msg" id="modeMsg"></span></div></section>';
 }
 
@@ -204,7 +204,7 @@ function weekCard(w,i){
   h+='<div class="nav"><button class="btn small" id="prevW" '+(i===0?'disabled':'')+' aria-label="Previous week">‹</button><button class="btn small" id="nowW" '+(D.current==null||i===D.current?'disabled':'')+'>Now</button><button class="btn small" id="nextW" '+(i===D.weeks.length-1?'disabled':'')+' aria-label="Next week">›</button></div></div>';
   if(w.focus)h+='<p style="margin:10px 0 0">'+esc(w.focus)+'</p>';
   h+='<div class="prog" role="img" aria-label="'+w.actual_km+' of '+tgt+' km"><i style="width:'+pct+'%"></i></div>';
-  h+='<dl class="stats"><div><dt>Run</dt><dd>'+w.actual_km.toFixed(1)+' <span class="note">/ '+Math.round(tgt)+' km</span></dd></div><div><dt>Sessions done</dt><dd>'+w.done+' <span class="note">/ '+w.due+'</span></dd></div><div><dt>Bike</dt><dd>'+w.bike_min+' <span class="note">min</span></dd></div></dl>';
+  h+='<dl class="stats"><div><dt>Run</dt><dd>'+w.actual_km.toFixed(1)+' <span class="note">/ '+Math.round(tgt)+' km</span></dd></div><div><dt>Sessions done</dt><dd>'+w.done+' <span class="note">/ '+w.due+'</span></dd></div><div><dt>Cross-training</dt><dd>'+w.bike_min+' <span class="note">min</span></dd></div></dl>';
   if(w.sessions.some(function(s){return s.base_date&&s.date!==s.base_date}))h+='<p class="note">Days swapped this week. <button class="btn small" id="unswap" data-w="'+w.start+'">Undo swaps</button></p>';
   if(w.adjusted_km)h+='<p class="flag">Amber check-in: aim for '+Math.round(w.adjusted_km)+' km this week (last week\'s volume), all easy.</p>';
   h+='<ul class="days">';
@@ -234,7 +234,7 @@ function detail(s,w){
   if(s.desc)h+='<p>'+esc(s.desc)+'</p>';
   if(s.flag)h+='<p class="flag">⚠ '+esc(s.flag)+'</p>';
   if(s.kind==='strength'&&D.strength[s.block]){var b=D.strength[s.block];h+='<ul class="ex">';b.exercises.forEach(function(e){h+='<li>'+esc(e[0])+' <span class="note">'+esc(e[1])+'</span></li>'});h+='</ul><p class="note">'+esc(b.note)+'</p>'}
-  if(s.pushed)h+='<p><span class="chip g">On your Garmin calendar</span></p>';else if(s.nopush)h+='<p><span class="chip">Not sent to the watch</span></p>';
+  if(s.pushed)h+='<p><span class="chip g">On your Garmin calendar</span></p>';else if(s.nopush||s.kind==='cross')h+='<p><span class="chip">Not sent to the watch</span></p>';
   if(s.kind!=='rest'){h+='<div class="acts">';
     if(!s.future){h+='<button class="btn small" data-o="done" data-d="'+s.orig+'" data-s="'+s.orig_slot+'">Mark done</button><button class="btn small" data-o="skipped" data-d="'+s.orig+'" data-s="'+s.orig_slot+'">Skipped</button>'}
     if(s.override)h+='<button class="btn small" data-o="auto" data-d="'+s.orig+'" data-s="'+s.orig_slot+'">Back to automatic</button>';

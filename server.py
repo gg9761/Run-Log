@@ -311,6 +311,23 @@ def api_plan_swap():
     return jsonify(ok=True)
 
 
+@app.route("/plan/new")
+def creator_page():
+    return no_store(send_from_directory(BASE, "creator.html"))
+
+
+@app.route("/api/plan/save", methods=["POST"])
+def api_plan_save():
+    local_only()
+    b = request.get_json(force=True, silent=True) or {}
+    try:
+        backup = training_plan.save_plan(training_plan.db(), b.get("plan"), bool(b.get("clear", True)))
+    except ValueError as e:
+        return jsonify(ok=False, error=str(e)), 400
+    repush_soon()
+    return jsonify(ok=True, backup=backup)
+
+
 @app.route("/api/plan/edit", methods=["POST"])
 def api_plan_edit():
     local_only()

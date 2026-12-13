@@ -165,6 +165,17 @@ week-by-week plan written in `plan.json` and shows:
   run days with fewer, longer runs, where the plan has that version
 - your training paces and strength sessions
 
+### Making a plan
+
+Open **Create a new plan** on the plan page (or `/plan/new`). Choose a marathon or half
+marathon and fill in the race date,
+goal time, current and peak weekly distance (a peak is suggested from your goal time),
+how many weeks, deload weeks, taper, and what each day of the week is for: easy, long
+run, workout, marathon-pace run, cross-training or rest, plus strength days. Paces come
+from your goal time, from a recent race, or your own. The whole plan builds live beside
+the form: phases, weekly distance, every session. Nothing changes until you press
+**Use this plan** and confirm; your current plan is backed up to `plan-backups/` first.
+
 ### Workouts on your watch
 
 The plan can put the coming week's runs and bike sessions on your Garmin Connect
