@@ -4,7 +4,7 @@ A personal running dashboard for your Garmin data. It copies your runs from Garm
 
 It also runs a **training plan**: it ticks off each session as your runs sync from Garmin, and sends the coming week's workouts, with pace targets, to your Garmin calendar and watch. See [Training plan](#training-plan).
 
-Built with Python (Flask and SQLite) and a single-page HTML dashboard, with no account or subscription beyond your Garmin login. [Try the live demo](https://gg9761.github.io/Run-Log/) with sample data.
+Built with Python (Flask and SQLite) and a single-page HTML dashboard, with no account or subscription beyond your Garmin login. [Try the live demo](https://gg9761.github.io/Run-Log/) with sample data: the dashboard, the training plan and the plan creator.
 
 ## Two ways to run it
 
@@ -318,6 +318,6 @@ The steps, in short:
 
 ## Sharing this project
 
-- **Live demo:** the `docs/` folder is a version of the dashboard with made-up sample runs. In your GitHub repo, go to Settings → Pages, choose "Deploy from a branch", branch `main`, folder `/docs`. After a minute the demo is at `https://gg9761.github.io/Run-Log/`.
+- **Live demo:** the `docs/` folder holds demo versions of the dashboard (`index.html`), the training plan (`plan.html`) and the plan creator (`creator.html`), all with made-up sample data. The plan demo shifts its dates so it always looks like the current week. In your GitHub repo, go to Settings → Pages, choose "Deploy from a branch", branch `main`, folder `/docs`. After a minute the demo is at `https://gg9761.github.io/Run-Log/`.
 - **Running it with their own data:** a friend downloads the repo, runs `pip install -r requirements.txt`, `python garmin_sync.py login`, `python garmin_sync.py sync`, then `python server.py`. It uses their own Garmin account and keeps everything on their computer.
 - **Never commit personal data.** `.gitignore` already excludes `runs.db`, `zones.json`, `plan.json`, `exports/` and the Garmin login tokens. The real dashboard needs the local server, so it can't be hosted on GitHub Pages with live data.

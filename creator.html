@@ -68,20 +68,20 @@ td.n{text-align:right;white-space:nowrap}.note{color:var(--mute);font-size:.82re
 <div class="cols">
 <form id="f" autocomplete="off">
   <div class="card"><h2>Race</h2>
-    <div class="row"><div><label for="rtype">Race</label><select id="rtype"><option value="42.195" selected>Marathon</option><option value="21.0975">Half marathon</option></select></div><div><label for="name">Race name</label><input id="name" value="London Marathon 2027"></div></div>
-    <div class="row"><div><label for="race">Race date</label><input type="date" id="race" value="2027-04-25"></div><div><label for="goal">Goal time (h:mm)</label><input id="goal" value="2:55" inputmode="numeric" placeholder="e.g. 3:30"></div></div>
+    <div class="row"><div><label for="rtype">Race</label><select id="rtype"><option value="42.195" selected>Marathon</option><option value="21.0975">Half marathon</option></select></div><div><label for="name">Race name</label><input id="name" value="My marathon"></div></div>
+    <div class="row"><div><label for="race">Race date</label><input type="date" id="race" value=""></div><div><label for="goal">Goal time (h:mm)</label><input id="goal" value="3:30" inputmode="numeric" placeholder="e.g. 3:30"></div></div>
   </div>
 
   <div class="card"><h2>Paces</h2>
     <div class="seg" id="paceMode" role="group" aria-label="How to set paces"><button type="button" data-v="goal" aria-pressed="true">From goal time</button><button type="button" data-v="race" aria-pressed="false">From a recent race</button><button type="button" data-v="own" aria-pressed="false">My own</button></div>
-    <div id="raceBox" hidden><div class="row"><div><label for="rDist">Recent race</label><select id="rDist"><option value="5">5K</option><option value="10">10K</option><option value="21.0975" selected>Half marathon</option><option value="42.195">Marathon</option></select></div><div><label for="rTime">Time</label><input id="rTime" value="1:23:30" inputmode="numeric"></div></div>
+    <div id="raceBox" hidden><div class="row"><div><label for="rDist">Recent race</label><select id="rDist"><option value="5">5K</option><option value="10">10K</option><option value="21.0975" selected>Half marathon</option><option value="42.195">Marathon</option></select></div><div><label for="rTime">Time</label><input id="rTime" value="1:40:00" inputmode="numeric"></div></div>
       <p class="hint">Easy, threshold and interval paces come from this race. Race pace still comes from your goal.</p></div>
     <table class="paces" id="paceTable"></table>
   </div>
 
   <div class="card"><h2>Weeks and distance</h2>
-    <div class="row"><div><label for="weeks">Plan length (weeks, incl. race week)</label><input type="number" id="weeks" value="16" min="8" max="24"></div><div><label for="ret">Return-to-running weeks before it</label><input type="number" id="ret" value="3" min="0" max="6"></div></div>
-    <div class="row"><div><label for="cur">Current km per week</label><input type="number" id="cur" value="22" min="5" max="200"></div><div><label for="peak">Peak km per week</label><input type="number" id="peak" value="105" min="20" max="250"></div></div>
+    <div class="row"><div><label for="weeks">Plan length (weeks, incl. race week)</label><input type="number" id="weeks" value="16" min="8" max="24"></div><div><label for="ret">Return-to-running weeks before it</label><input type="number" id="ret" value="0" min="0" max="6"></div></div>
+    <div class="row"><div><label for="cur">Current km per week</label><input type="number" id="cur" value="40" min="5" max="200"></div><div><label for="peak">Peak km per week</label><input type="number" id="peak" value="75" min="20" max="250"></div></div>
     <p class="hint" id="peakHint" style="margin:-4px 0 10px"></p>
     <div class="row"><div><label for="maxLong">Longest run (km)</label><input type="number" id="maxLong" value="34" min="12" max="40"></div><div><label for="cut">Deload week every</label><select id="cut"><option value="3">3 weeks</option><option value="4" selected>4 weeks</option></select></div><div><label for="taper">Taper weeks before race week</label><select id="taper"><option value="1" selected>1</option><option value="2">2</option><option value="3">3</option></select></div></div>
   </div>
@@ -290,7 +290,7 @@ function generate(c){
       rdays.forEach(function(d){if(kept.indexOf(d)<0){var others=days[d].filter(function(s){return s.kind!=='run'});days[d]=(+c.bikeWeeks>0?[bike(45)]:[]).concat(others);if(!days[d].length)days[d]=[rest()]}});
       var fixedKm=0,flex=[];kept.forEach(function(d){days[d].forEach(function(s){if(s.kind!=='run')return;if(s.steps&&s.steps.length>1)fixedKm+=s.km;else flex.push(s)})});
       var goal=Math.round(target*0.92)-fixedKm, cur2=flex.reduce(function(a,s){return a+s.km},0);
-      flex.forEach(function(s){var k=Math.round(s.km*Math.max(1,goal/Math.max(1,cur2)));if(/^Long/.test(s.title))k=Math.min(k,maxLong-6);else k=Math.min(k,16);s.km=k;s.steps=[{run:k,pace:s.steps[0].pace}];if(/^Long run/.test(s.title))s.title='Long run '+k+' km'});
+      flex.forEach(function(s){var k=Math.round(s.km*Math.max(1,goal/Math.max(1,cur2)));if(/^Long/.test(s.title))k=Math.min(k,maxLong-6,Math.round(s.km*1.35));else k=Math.min(k,16);s.km=k;s.steps=[{run:k,pace:s.steps[0].pace}];if(/^Long run/.test(s.title))s.title='Long run '+k+' km'});
       w.alt={target_km:weekKm(days),focus:'Every other day: no back-to-back runs, fewer but longer runs.',days:days};
     });
   }
@@ -345,6 +345,8 @@ function suggestPeak(goalSec){const m=goalSec/60;if(!(m>0))return null;let k;con
 let paceMode='goal', ownPaces=null, view='normal', result=null;
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
+/* default race day: a Sunday about 18 weeks from today */
+if(!$('race').value){const d=new Date();d.setDate(d.getDate()+126+((7-d.getDay())%7));$('race').value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 $('days').innerHTML=RL.DOW.map(d=>`<div class="dayrow"><b>${DN[d]}</b><select data-day="${d}" aria-label="${DN[d]}">${ROLES.map(r=>`<option value="${r[0]}"${layout[d].role===r[0]?' selected':''}>${r[1]}</option>`).join('')}</select><label class="chk"><input type="checkbox" data-str="${d}"${layout[d].strength?' checked':''}> Strength</label></div>`).join('');
 $('bikeDay').innerHTML='<option value="">No bike swap</option>'+RL.DOW.map(d=>`<option value="${d}"${d==='thu'?' selected':''}>${DN[d]}</option>`).join('');
 $('strides').innerHTML='<option value="">No strides</option>'+RL.DOW.map(d=>`<option value="${d}"${d==='sat'?' selected':''}>${DN[d]}</option>`).join('');
