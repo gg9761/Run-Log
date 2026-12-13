@@ -311,6 +311,18 @@ def api_plan_swap():
     return jsonify(ok=True)
 
 
+@app.route("/api/plan/mode", methods=["POST"])
+def api_plan_mode():
+    local_only()
+    b = request.get_json(force=True, silent=True) or {}
+    try:
+        training_plan.set_mode(training_plan.db(), str(b.get("mode")))
+    except ValueError as e:
+        return jsonify(ok=False, error=str(e)), 400
+    repush_soon()
+    return jsonify(ok=True)
+
+
 @app.route("/api/plan/push", methods=["POST"])
 def api_plan_push():
     local_only()

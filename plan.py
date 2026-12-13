@@ -10,6 +10,8 @@ Commands:
   python plan.py unpush                remove the workouts this app sent that haven't happened yet
   python plan.py checkin 2 --settled   log today's injury check-in (pain 0-10 on cough/sneeze)
   python plan.py preview W10 tue       print the Garmin workout JSON for one session (no upload)
+  python plan.py mode alt              every-other-day running (no back-to-back days) in December/January
+  python plan.py mode normal           back to the full plan
   python plan.py swap 2026-12-15 2026-12-16   swap two days of the same week (e.g. a session and a rest day)
   python plan.py unswap 2026-12-15     undo every swap in the week containing that date
 
@@ -45,6 +47,9 @@ CREATE TABLE IF NOT EXISTS plan_pushed (
     workout_id INTEGER, schedule_id INTEGER, pushed_at TEXT,
     PRIMARY KEY (date, slot)
 );
+CREATE TABLE IF NOT EXISTS plan_setting (
+    key TEXT PRIMARY KEY, value TEXT
+);
 CREATE TABLE IF NOT EXISTS plan_swap (
     id INTEGER PRIMARY KEY, a TEXT NOT NULL, b TEXT NOT NULL, created TEXT
 );
@@ -70,9 +75,30 @@ def db():
 
 # ---------- reading the plan ----------
 
-def load_plan(path=PLAN_PATH):
+def get_mode(conn=None):
+    """'alt' = every-other-day weeks where the plan has them; 'normal' otherwise."""
+    try:
+        row = (conn or db()).execute("SELECT value FROM plan_setting WHERE key = 'mode'").fetchone()
+        return row["value"] if row else "normal"
+    except sqlite3.Error:
+        return "normal"
+
+
+def set_mode(conn, mode):
+    if mode not in ("normal", "alt"):
+        raise ValueError("mode must be normal or alt")
+    with conn:
+        conn.execute("INSERT OR REPLACE INTO plan_setting (key, value) VALUES ('mode', ?)", (mode,))
+
+
+def load_plan(path=PLAN_PATH, mode=None):
     with open(path, encoding="utf-8") as f:
         plan = json.load(f)
+    plan["_mode"] = mode = mode or get_mode()
+    for w in plan["weeks"]:
+        w["has_alt"] = "alt" in w
+        if mode == "alt" and "alt" in w:
+            w.update(days=w["alt"]["days"], target_km=w["alt"]["target_km"], focus=w["alt"]["focus"], is_alt=True)
     start = date.fromisoformat(plan["start"])
     race = date.fromisoformat(plan["race_date"])
     weeks = []
@@ -84,7 +110,8 @@ def load_plan(path=PLAN_PATH):
                 sessions.append({**s, "date": (monday + timedelta(days=d)).isoformat(), "slot": slot,
                                  "orig": (monday + timedelta(days=d)).isoformat(), "orig_slot": slot})
         weeks.append({"label": w["label"], "phase": w["phase"], "focus": w.get("focus", ""),
-                      "target_km": w["target_km"], "start": monday.isoformat(), "sessions": sessions})
+                      "target_km": w["target_km"], "start": monday.isoformat(), "sessions": sessions,
+                      "has_alt": w["has_alt"], "is_alt": w.get("is_alt", False)})
     rw = plan["race_week"]
     monday = start + timedelta(weeks=len(plan["weeks"]))
     sessions, used = [], {}
@@ -384,7 +411,9 @@ def page_data(conn, plan=None, on=None):
         weeks[cur]["adjusted_km"] = weeks[cur - 1]["target_km"]
     race = date.fromisoformat(plan["race_date"])
     goal = sum(int(x) * m for x, m in zip(plan["goal"].split(":"), (3600, 60, 1)))
-    return {"name": plan["name"], "race_date": plan["race_date"], "goal": plan["goal"],
+    alt_until = max((w["start"] for w in weeks if w.get("has_alt")), default=None)
+    return {"mode": plan.get("_mode", "normal"), "alt_available": bool(alt_until and alt_until >= (on - timedelta(days=6)).isoformat()),
+            "name": plan["name"], "race_date": plan["race_date"], "goal": plan["goal"],
             "goal_pace": fmt_pace(goal / 42.195), "days_to_race": (race - on).days, "today": on.isoformat(),
             "paces": plan["paces"], "pain_rules": plan["pain_rules"], "strength": plan["strength"],
             "weeks": weeks, "current": cur, "gate": g}
@@ -629,6 +658,11 @@ def cmd_unswap(a):
     print(f"Undid {n} swap{'s' if n != 1 else ''} in that week.")
 
 
+def cmd_mode(a):
+    set_mode(db(), a.mode)
+    print(f"Plan mode: {a.mode}. Run  python plan.py push  to update Garmin (the server does it by itself).")
+
+
 def cmd_unpush(_a):
     import garmin_sync
     n = unpush(garmin_sync.get_client(), db())
@@ -655,6 +689,9 @@ def main():
     s.add_argument("--days", type=int, default=7)
     s.set_defaults(fn=cmd_push)
     sub.add_parser("unpush").set_defaults(fn=cmd_unpush)
+    m = sub.add_parser("mode", help="normal, or alt for every-other-day running where the plan has it")
+    m.add_argument("mode", choices=["normal", "alt"])
+    m.set_defaults(fn=cmd_mode)
     w = sub.add_parser("swap")
     w.add_argument("a", help="YYYY-MM-DD")
     w.add_argument("b", help="YYYY-MM-DD")

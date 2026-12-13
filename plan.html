@@ -120,6 +120,7 @@ function render(){
   h+='<div class="hero"><div class="big">'+(dtr>0?dtr:'🏁')+(dtr>0?'<small>days to London</small>':'')+'</div></div>';
   h+='<p class="sub">'+esc(D.name)+' · '+dshort(D.race_date)+' · goal '+esc(D.goal)+' = '+esc(D.goal_pace)+'/km</p>';
   h+=gateCard();
+  h+=modeCard();
   h+=weekCard(D.weeks[sel],sel);
   h+='<section><h2>Weekly volume</h2><p class="sub">Planned vs run. Tap a week to open it.</p>'+chart()+'<div class="lg"><span><i style="background:var(--bar)"></i>Planned km</span><span><i style="background:var(--accent)"></i>Run km</span></div></section>';
   h+=allWeeks();
@@ -142,10 +143,17 @@ function gateCard(){
   return h+'</div></section>';
 }
 
+function modeCard(){
+  if(!D.alt_available&&D.mode!=='alt')return '';
+  var alt=D.mode==='alt';
+  return '<section><div class="card"><div class="wkh"><div><h3>Every other day</h3><p class="note" style="margin:2px 0 0">No back-to-back run days in December and January: three longer runs (Wed club, Fri, Sun) with bike and core between. Garmin updates when you switch.</p></div></div>'+
+    '<div class="seg" id="modeSeg" style="margin-top:10px"><button type="button" data-m="normal" aria-pressed="'+(!alt)+'">Full plan</button><button type="button" data-m="alt" aria-pressed="'+alt+'">Every other day</button></div><span class="msg" id="modeMsg"></span></div></section>';
+}
+
 function weekCard(w,i){
   var end=new Date(dt(w.start).getTime()+6*864e5);
   var tgt=w.adjusted_km||w.target_km,pct=Math.min(100,100*w.actual_km/tgt);
-  var h='<section><div class="card"><div class="wkh"><div><h3>'+(w.label.match(/^P/)?'Return week '+w.label.slice(1):'Week '+esc(w.label))+' · '+esc(w.phase)+(w.current?' <span class="chip g">this week</span>':'')+'</h3><div class="note">'+dshort(w.start)+' – '+end.getDate()+' '+MON[end.getMonth()]+'</div></div>';
+  var h='<section><div class="card"><div class="wkh"><div><h3>'+(w.label.match(/^P/)?'Return week '+w.label.slice(1):'Week '+esc(w.label))+' · '+esc(w.phase)+(w.current?' <span class="chip g">this week</span>':'')+(w.is_alt?' <span class="chip">every other day</span>':'')+'</h3><div class="note">'+dshort(w.start)+' – '+end.getDate()+' '+MON[end.getMonth()]+'</div></div>';
   h+='<div class="nav"><button class="btn small" id="prevW" '+(i===0?'disabled':'')+' aria-label="Previous week">‹</button><button class="btn small" id="nowW" '+(D.current==null||i===D.current?'disabled':'')+'>Now</button><button class="btn small" id="nextW" '+(i===D.weeks.length-1?'disabled':'')+' aria-label="Next week">›</button></div></div>';
   if(w.focus)h+='<p style="margin:10px 0 0">'+esc(w.focus)+'</p>';
   h+='<div class="prog" role="img" aria-label="'+w.actual_km+' of '+tgt+' km"><i style="width:'+pct+'%"></i></div>';
@@ -241,6 +249,8 @@ function wire(){
   app.querySelectorAll('[data-o]').forEach(function(b){b.onclick=function(e){e.stopPropagation();b.disabled=true;post('/api/plan/override',{date:b.dataset.d,slot:+b.dataset.s,status:b.dataset.o}).then(load).catch(function(err){alert(err.message);b.disabled=false})}});
   app.querySelectorAll('[data-swap]').forEach(function(b){b.onclick=function(e){e.stopPropagation();b.disabled=true;open={};open[b.dataset.swap+'/0']=true;
     post('/api/plan/swap',{a:b.dataset.from,b:b.dataset.swap}).then(load).catch(function(err){var m=document.getElementById('swapMsg');if(m){m.textContent=err.message;m.className='msg bad'}b.disabled=false})}});
+  app.querySelectorAll('#modeSeg button').forEach(function(b){b.onclick=function(){if(b.getAttribute('aria-pressed')==='true')return;
+    post('/api/plan/mode',{mode:b.dataset.m}).then(load).catch(function(e){var m=document.getElementById('modeMsg');m.textContent=' '+e.message;m.className='msg bad'})}});
   var us=document.getElementById('unswap');if(us)us.onclick=function(){us.disabled=true;post('/api/plan/swap',{reset:us.dataset.w}).then(load).catch(function(){us.disabled=false})};
   app.querySelectorAll('.hit').forEach(function(r){var go=function(){sel=+r.dataset.w;render()};r.onclick=go;r.onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}}});
   var pv=document.getElementById('prevW'),nx=document.getElementById('nextW'),nw=document.getElementById('nowW');
