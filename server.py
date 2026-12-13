@@ -3,6 +3,7 @@
   python server.py                    open http://127.0.0.1:5000
   python server.py --sync-every 720   check Garmin every 12 hours instead of every 30 minutes
   python server.py --sync-every 0     never sync automatically (the Sync now button still works)
+  python server.py --push-days 7      also keep the next 7 days of training-plan workouts on your Garmin calendar
 
 It only listens on your own computer (127.0.0.1) and has no login, so don't expose it to the internet.
 To reach it from your phone, put Tailscale in front of it (see PI_SETUP.md) and pass --allow-host with its address.
@@ -22,6 +23,7 @@ from flask import Flask, abort, jsonify, request, send_from_directory
 
 import analysis
 import garmin_sync
+import plan as training_plan
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.environ.get("DB_PATH", "runs.db")
@@ -34,7 +36,10 @@ app = Flask(__name__)
 
 STATE = {"running": False, "finished_at": None, "ok": None, "message": "Waiting for the first sync.",
          "new_runs": 0, "interval_min": 0}
+PUSH = {"days": 0, "running": False, "at": None, "ok": None, "message": "Workouts haven't been sent to Garmin yet."}
+PUSH_EVERY_S = 6 * 3600   # automatic sending to Garmin at most this often
 _lock = threading.Lock()
+_push_lock = threading.Lock()
 
 
 def now_iso():
@@ -60,6 +65,27 @@ def run_sync_once():
         STATE["running"] = False
         _lock.release()
     print(f"[sync] {STATE['message']}")
+    if PUSH["days"] > 0 and STATE["ok"] and (PUSH["at"] is None or time.time() - PUSH["_t"] > PUSH_EVERY_S):
+        push_once(PUSH["days"])
+    return True
+
+
+def push_once(days):
+    """Send the next `days` of plan workouts to the Garmin calendar."""
+    if not _push_lock.acquire(blocking=False):
+        return False
+    PUSH["running"] = True
+    try:
+        client = garmin_sync.get_client()
+        sent, same, failed = training_plan.push(client, training_plan.db(), training_plan.load_plan(), days=days)
+        PUSH.update(ok=failed == 0, message=(f"Sent {sent} workout{'s' if sent != 1 else ''} to Garmin" if sent else "Garmin calendar is up to date")
+                    + (f"; {failed} failed (see the server log)." if failed else "."))
+    except Exception as e:
+        PUSH.update(ok=False, message=f"Couldn't send workouts to Garmin: {e}")
+    finally:
+        PUSH.update(running=False, at=now_iso(), _t=time.time())
+        _push_lock.release()
+    print(f"[plan] {PUSH['message']}")
     return True
 
 
@@ -80,12 +106,16 @@ def api_status():
     return resp
 
 
-@app.route("/api/sync", methods=["POST"])
-def api_sync():
-    # Only accept requests that come from this page on this computer.
+def local_only():
+    """Only accept changes from this page, opened on this computer or on an --allow-host address."""
     host = request.host.split(":")[0].lower()
     if host not in ("127.0.0.1", "localhost") and host not in ALLOWED_HOSTS:
         abort(403)
+
+
+@app.route("/api/sync", methods=["POST"])
+def api_sync():
+    local_only()
     if STATE["running"]:
         return jsonify(started=False, running=True)
     start_thread(run_sync_once)
@@ -215,6 +245,61 @@ def api_data():
     return resp
 
 
+# ---------- training plan ----------
+
+def no_store(resp):
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@app.route("/plan")
+def plan_page():
+    return no_store(send_from_directory(BASE, "plan.html"))
+
+
+@app.route("/api/plan")
+def api_plan():
+    if not os.path.exists(training_plan.PLAN_PATH):
+        return no_store(jsonify(error="plan.json not found next to server.py.")), 404
+    data = training_plan.page_data(training_plan.db())
+    data["push"] = {k: v for k, v in PUSH.items() if not k.startswith("_")}
+    return no_store(jsonify(data))
+
+
+@app.route("/api/plan/override", methods=["POST"])
+def api_plan_override():
+    local_only()
+    b = request.get_json(force=True, silent=True) or {}
+    try:
+        training_plan.save_override(training_plan.db(), str(b["date"])[:10], int(b["slot"]), str(b["status"]))
+    except (KeyError, ValueError) as e:
+        return jsonify(ok=False, error=str(e)), 400
+    return jsonify(ok=True)
+
+
+@app.route("/api/plan/checkin", methods=["POST"])
+def api_plan_checkin():
+    local_only()
+    b = request.get_json(force=True, silent=True) or {}
+    try:
+        day = str(b.get("date") or training_plan.today().isoformat())[:10]
+        datetime.strptime(day, "%Y-%m-%d")
+        training_plan.save_checkin(training_plan.db(), day, int(b["pain"]), bool(b.get("settled")), str(b.get("note", "")))
+    except (KeyError, ValueError) as e:
+        return jsonify(ok=False, error=str(e)), 400
+    return jsonify(ok=True)
+
+
+@app.route("/api/plan/push", methods=["POST"])
+def api_plan_push():
+    local_only()
+    if PUSH["running"]:
+        return jsonify(started=False, running=True)
+    days = PUSH["days"] or 7
+    start_thread(push_once, days)
+    return jsonify(started=True, running=True)
+
+
 @app.route("/")
 def index():
     resp = send_from_directory(BASE, "dashboard.html")
@@ -230,6 +315,8 @@ def main():
     p.add_argument("--allow-host", action="append", default=[], metavar="NAME",
                    help="extra address the page may be opened on, e.g. runpi.tail1234.ts.net (for Tailscale)")
     p.add_argument("--no-match", action="store_true", help="skip grouping runs into routes at startup")
+    p.add_argument("--push-days", type=int, default=0, metavar="DAYS",
+                   help="keep this many upcoming days of plan workouts on your Garmin calendar (e.g. 7; default off)")
     args = p.parse_args()
     if not os.path.exists(DB_PATH):
         sys.exit(f"{DB_PATH} not found. Run this from the folder where you ran garmin_sync.py, "
@@ -240,6 +327,10 @@ def main():
         except Exception as e:  # route matching is optional; the dashboard still works without it
             print(f"Route matching skipped: {e}")
     ALLOWED_HOSTS.update(h.lower() for h in args.allow_host)
+    PUSH["days"] = max(0, args.push_days)
+    training_plan.db().close()   # creates the plan tables if they're missing
+    if PUSH["days"]:
+        print(f"Keeping the next {PUSH['days']} days of plan workouts on your Garmin calendar.")
     STATE["interval_min"] = args.sync_every
     if args.sync_every > 0:
         start_thread(sync_loop, args.sync_every)

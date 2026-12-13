@@ -1,0 +1,58 @@
+# Training plan
+
+Open `/plan` on the dashboard (or tap **Training plan →**). It shows:
+
+- **Days to race**, goal time and goal pace.
+- **Injury check-in**: pain 0-10 on a hard cough or sneeze, and whether yesterday's discomfort settled by morning. Green, amber or red, with what to do. Amber drops this week's target to last week's volume.
+- **This week**: each session with a tick once Garmin syncs. Runs count as done at 80% of the planned distance. A run done on a different day of the same week still counts. Gym bike and strength sessions tick off if you record them on the watch (indoor cycling or strength). Anything else you can mark by hand.
+- **Weekly volume**: planned vs run. Tap a week to open it.
+- **Send to Garmin**: puts the next 7 days of runs and bike sessions on your Garmin Connect calendar with pace targets. Your watch picks them up at its next sync (Training → Workouts or the morning "today's workout").
+- **Paces** and the **strength** sessions.
+
+## Set-up on the Pi
+
+1. Put the new and changed files into your `Run-Log` folder on the PC and push them to GitHub as usual:
+   `plan.py`, `plan.html`, `PLAN.md`, `server.py`, `garmin_sync.py`, `dashboard.html`, `_.gitignore`.
+   Keep `plan.json` off GitHub (it's personal). Copy it straight to the Pi instead, from PowerShell on your PC:
+   ```
+   scp "$HOME\Downloads\plan.json" goodwing@margepi:~/run-log/plan.json
+   ```
+2. On the Pi:
+   ```
+   cd ~/run-log
+   git pull
+   source .venv/bin/activate
+   pip install --upgrade garminconnect curl_cffi
+   ```
+3. Send the first week to Garmin by hand, then check the Garmin Connect calendar:
+   ```
+   python plan.py push --days 7
+   ```
+4. Turn on automatic sending (keeps the next 7 days on the calendar, checks every 6 hours):
+   ```
+   sudo sed -i 's/server.py --allow-host/server.py --push-days 7 --allow-host/' /etc/systemd/system/runlog.service
+   sudo systemctl daemon-reload
+   sudo systemctl restart runlog
+   systemctl status runlog
+   ```
+5. Open `https://margepi.tailc34733.ts.net/plan` on your phone.
+
+## Changing the plan
+
+Everything is in `plan.json`:
+
+- `race_date`: London 2027 is split over Saturday 24 and Sunday 25 April. If you're given Saturday, change it to `2027-04-24`. Race-week sessions move with it.
+- `paces`: change a pace once and every workout that uses it changes. With automatic sending on, workouts already on your Garmin calendar are replaced.
+- Sessions: each week has `tue` … `sun` lists. `km` is the planned distance and `steps` is what goes to the watch.
+
+## Commands
+
+```
+python plan.py show                 this week in the terminal
+python plan.py push --days 14       send two weeks to Garmin
+python plan.py unpush               remove upcoming workouts this app sent (named "LM W…")
+python plan.py checkin 2 --settled  log a check-in from the terminal
+python plan.py preview 10 tue       print the Garmin workout for week 10 Tuesday
+```
+
+Check-ins and ticks are stored in `runs.db`, which stays on the Pi and isn't committed.

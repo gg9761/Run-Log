@@ -57,6 +57,10 @@ CREATE TABLE IF NOT EXISTS imported_files (
     file_hash TEXT PRIMARY KEY,
     label     TEXT
 );
+CREATE TABLE IF NOT EXISTS other_activities (
+    activity_id INTEGER PRIMARY KEY, name TEXT, type_key TEXT, start_local TEXT,
+    duration_s REAL, distance_m REAL, avg_hr REAL
+);
 CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,
     value TEXT
@@ -141,6 +145,16 @@ def save_run(conn, a):
     )
 
 
+def save_other(conn, a):
+    """Non-run activities (bike, strength, ...) so the training plan can tick them off."""
+    conn.execute(
+        """INSERT OR REPLACE INTO other_activities (activity_id, name, type_key, start_local, duration_s, distance_m, avg_hr)
+           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        (a["activityId"], a.get("activityName"), (a.get("activityType") or {}).get("typeKey"), a.get("startTimeLocal"),
+         num(a.get("duration")), num(a.get("distance")), num(a.get("averageHR"))),
+    )
+
+
 def parse_zones(data):
     """Turn Garmin's time-in-zone response into (zone, seconds, low_bpm) rows."""
     rows = []
@@ -217,6 +231,9 @@ def sync_from_garmin(args):
         runs = [a for a in activities if is_run(a)]
         for a in runs:
             save_run(conn, a)
+        for a in activities:
+            if not is_run(a):
+                save_other(conn, a)
         conn.commit()
         found += len(runs)
         print(f"  {window_start} to {window_end}: {len(runs)} runs")

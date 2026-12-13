@@ -6,3 +6,4 @@ exports/
 .garminconnect/
 __pycache__/
 *.pyc
+plan.json
