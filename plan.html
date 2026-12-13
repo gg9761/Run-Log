@@ -110,7 +110,7 @@ var WORD={done:'Done',moved:'Done on another day',swapped:'Ran instead of the bi
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function dt(s){var p=s.split('-');return new Date(+p[0],+p[1]-1,+p[2])}
 function dshort(s){var d=dt(s);return d.getDate()+' '+MON[d.getMonth()]}
-function post(url,body){return fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})}).then(function(r){if(!r.ok)throw new Error(r.status===403?'Changes are only allowed from your own devices (see --allow-host).':'Server said '+r.status);return r.json()})}
+function post(url,body){return fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})}).then(function(r){return r.json().catch(function(){return{}}).then(function(j){if(!r.ok)throw new Error(r.status===403?'Changes are only allowed from your own devices (see --allow-host).':(j.error||'Server said '+r.status));return j})})}
 function load(){return fetch('/api/plan',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){D=d;if(d.error){document.getElementById('app').innerHTML='<div class="card">'+esc(d.error)+'</div>';return}if(sel===null)sel=d.current!=null?d.current:(d.days_to_race>0?0:d.weeks.length-1);render()})}
 
 function qty(s){if(s.kind==='bike'||s.kind==='strength')return s.min?s.min+' min':'';return s.km?(+s.km).toFixed(s.km%1?1:0)+' km':''}
@@ -150,6 +150,7 @@ function weekCard(w,i){
   if(w.focus)h+='<p style="margin:10px 0 0">'+esc(w.focus)+'</p>';
   h+='<div class="prog" role="img" aria-label="'+w.actual_km+' of '+tgt+' km"><i style="width:'+pct+'%"></i></div>';
   h+='<dl class="stats"><div><dt>Run</dt><dd>'+w.actual_km.toFixed(1)+' <span class="note">/ '+Math.round(tgt)+' km</span></dd></div><div><dt>Sessions done</dt><dd>'+w.done+' <span class="note">/ '+w.due+'</span></dd></div><div><dt>Bike</dt><dd>'+w.bike_min+' <span class="note">min</span></dd></div></dl>';
+  if(w.sessions.some(function(s){return s.date!==s.orig}))h+='<p class="note">Days swapped this week. <button class="btn small" id="unswap" data-w="'+w.start+'">Undo swaps</button></p>';
   if(w.adjusted_km)h+='<p class="flag">Amber check-in: aim for '+Math.round(w.adjusted_km)+' km this week (last week\'s volume), all easy.</p>';
   h+='<ul class="days">';
   w.sessions.forEach(function(s){
@@ -158,14 +159,15 @@ function weekCard(w,i){
     h+='<span class="dn">'+(first?'<b>'+DN[(d.getDay()+6)%7]+'</b>'+d.getDate():'')+'</span>';
     h+='<span><span class="t">'+esc(s.title)+'</span>'+(s.actual&&s.actual.km!=null?'<span class="m" style="display:block">'+s.actual.km.toFixed(1)+' km @ '+s.actual.pace+'/km'+(s.actual.hr?' · '+s.actual.hr+' bpm':'')+'</span>':'')+'</span>';
     h+='<span class="q">'+qty(s)+'</span><span class="st st-'+s.status+'" title="'+esc(WORD[s.status])+'">'+ICON[s.status]+'</span></button>';
-    if(isOpen)h+=detail(s);
+    if(isOpen)h+=detail(s,w);
     h+='</li>';
   });
   return h+'</ul></div></section>';
 }
 
-function detail(s){
+function detail(s,w){
   var h='<div class="det">';
+  if(s.date!==s.orig){var o=dt(s.orig);h+='<p><span class="chip g">Moved from '+DN[(o.getDay()+6)%7]+' '+o.getDate()+'</span></p>'}
   if(WORD[s.status])h+='<p><b class="st-'+s.status+'">'+esc(WORD[s.status])+'</b>'+(s.override?' (set by hand)':'')+(s.actual&&s.actual.moved_to?' · ran on '+dshort(s.actual.moved_to):'')+(s.actual&&s.actual.min!=null?' · '+s.actual.min+' min':'')+'</p>';
   if(s.text&&s.kind!=='rest'&&!s.nopush)h+='<div class="steps">'+esc(s.text)+'</div>';
   if(s.desc)h+='<p>'+esc(s.desc)+'</p>';
@@ -173,9 +175,14 @@ function detail(s){
   if(s.kind==='strength'&&D.strength[s.block]){var b=D.strength[s.block];h+='<ul class="ex">';b.exercises.forEach(function(e){h+='<li>'+esc(e[0])+' <span class="note">'+esc(e[1])+'</span></li>'});h+='</ul><p class="note">'+esc(b.note)+'</p>'}
   if(s.pushed)h+='<p><span class="chip g">On your Garmin calendar</span></p>';else if(s.nopush)h+='<p><span class="chip">Club session: not sent to the watch</span></p>';
   if(s.kind!=='rest'){h+='<div class="acts">';
-    if(!s.future){h+='<button class="btn small" data-o="done" data-d="'+s.date+'" data-s="'+s.slot+'">Mark done</button><button class="btn small" data-o="skipped" data-d="'+s.date+'" data-s="'+s.slot+'">Skipped</button>'}
-    if(s.override)h+='<button class="btn small" data-o="auto" data-d="'+s.date+'" data-s="'+s.slot+'">Back to automatic</button>';
+    if(!s.future){h+='<button class="btn small" data-o="done" data-d="'+s.orig+'" data-s="'+s.orig_slot+'">Mark done</button><button class="btn small" data-o="skipped" data-d="'+s.orig+'" data-s="'+s.orig_slot+'">Skipped</button>'}
+    if(s.override)h+='<button class="btn small" data-o="auto" data-d="'+s.orig+'" data-s="'+s.orig_slot+'">Back to automatic</button>';
     h+='</div>'}
+  if(s.slot===0&&s.date>=D.today){
+    var opts='';for(var i=0;i<7;i++){var d=new Date(dt(w.start).getTime()+i*864e5+43200000),iso=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+      if(iso!==s.date&&iso>=D.today)opts+='<button class="btn small" data-swap="'+iso+'" data-from="'+s.date+'">'+DN[i]+' '+d.getDate()+'</button>'}
+    if(opts)h+='<p class="note" style="margin:12px 0 4px">Swap this whole day with:</p><div class="acts" style="margin-top:0">'+opts+'</div><p class="msg" id="swapMsg"></p>';
+  }
   return h+'</div>';
 }
 
@@ -232,6 +239,9 @@ function wire(){
   var app=document.getElementById('app');
   app.querySelectorAll('.day>button').forEach(function(b){b.onclick=function(){var k=b.dataset.k;open[k]=!open[k];render()}});
   app.querySelectorAll('[data-o]').forEach(function(b){b.onclick=function(e){e.stopPropagation();b.disabled=true;post('/api/plan/override',{date:b.dataset.d,slot:+b.dataset.s,status:b.dataset.o}).then(load).catch(function(err){alert(err.message);b.disabled=false})}});
+  app.querySelectorAll('[data-swap]').forEach(function(b){b.onclick=function(e){e.stopPropagation();b.disabled=true;open={};open[b.dataset.swap+'/0']=true;
+    post('/api/plan/swap',{a:b.dataset.from,b:b.dataset.swap}).then(load).catch(function(err){var m=document.getElementById('swapMsg');if(m){m.textContent=err.message;m.className='msg bad'}b.disabled=false})}});
+  var us=document.getElementById('unswap');if(us)us.onclick=function(){us.disabled=true;post('/api/plan/swap',{reset:us.dataset.w}).then(load).catch(function(){us.disabled=false})};
   app.querySelectorAll('.hit').forEach(function(r){var go=function(){sel=+r.dataset.w;render()};r.onclick=go;r.onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}}});
   var pv=document.getElementById('prevW'),nx=document.getElementById('nextW'),nw=document.getElementById('nowW');
   pv.onclick=function(){sel=Math.max(0,sel-1);render()};nx.onclick=function(){sel=Math.min(D.weeks.length-1,sel+1);render()};nw.onclick=function(){sel=D.current;render()};

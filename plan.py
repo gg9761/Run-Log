@@ -10,6 +10,8 @@ Commands:
   python plan.py unpush                remove the workouts this app sent that haven't happened yet
   python plan.py checkin 2 --settled   log today's injury check-in (pain 0-10 on cough/sneeze)
   python plan.py preview W10 tue       print the Garmin workout JSON for one session (no upload)
+  python plan.py swap 2026-12-15 2026-12-16   swap two days of the same week (e.g. a session and a rest day)
+  python plan.py unswap 2026-12-15     undo every swap in the week containing that date
 
 The dashboard (server.py) shows all of this at /plan, and with --push-days 7 it keeps
 the next week of workouts on your Garmin calendar automatically.
@@ -42,6 +44,9 @@ CREATE TABLE IF NOT EXISTS plan_pushed (
     date TEXT NOT NULL, slot INTEGER NOT NULL, hash TEXT NOT NULL,
     workout_id INTEGER, schedule_id INTEGER, pushed_at TEXT,
     PRIMARY KEY (date, slot)
+);
+CREATE TABLE IF NOT EXISTS plan_swap (
+    id INTEGER PRIMARY KEY, a TEXT NOT NULL, b TEXT NOT NULL, created TEXT
 );
 CREATE TABLE IF NOT EXISTS other_activities (
     activity_id INTEGER PRIMARY KEY, name TEXT, type_key TEXT, start_local TEXT,
@@ -76,7 +81,8 @@ def load_plan(path=PLAN_PATH):
         sessions = []
         for d, name in enumerate(DOW):
             for slot, s in enumerate(w["days"].get(name, [])):
-                sessions.append({**s, "date": (monday + timedelta(days=d)).isoformat(), "slot": slot})
+                sessions.append({**s, "date": (monday + timedelta(days=d)).isoformat(), "slot": slot,
+                                 "orig": (monday + timedelta(days=d)).isoformat(), "orig_slot": slot})
         weeks.append({"label": w["label"], "phase": w["phase"], "focus": w.get("focus", ""),
                       "target_km": w["target_km"], "start": monday.isoformat(), "sessions": sessions})
     rw = plan["race_week"]
@@ -84,12 +90,66 @@ def load_plan(path=PLAN_PATH):
     sessions, used = [], {}
     for s in sorted(rw["sessions"], key=lambda s: -s["days_before"]):
         d = (race - timedelta(days=s["days_before"])).isoformat()
-        sessions.append({**{k: v for k, v in s.items() if k != "days_before"}, "date": d, "slot": used.get(d, 0)})
+        sessions.append({**{k: v for k, v in s.items() if k != "days_before"}, "date": d, "slot": used.get(d, 0), "orig": d, "orig_slot": used.get(d, 0)})
         used[d] = used.get(d, 0) + 1
     weeks.append({"label": rw["label"], "phase": rw["phase"], "focus": rw.get("focus", ""),
                   "target_km": rw["target_km"], "start": monday.isoformat(), "sessions": sessions})
     plan["_weeks"] = weeks
     return plan
+
+
+def apply_swaps(plan, conn):
+    """Move whole days around as swapped in the app. Safe to call more than once."""
+    if plan.get("_swapped"):
+        return plan
+    for r in conn.execute("SELECT a, b FROM plan_swap ORDER BY id"):
+        for w in plan["_weeks"]:
+            for s in w["sessions"]:
+                if s["date"] == r["a"]:
+                    s["date"] = r["b"]
+                elif s["date"] == r["b"]:
+                    s["date"] = r["a"]
+    for w in plan["_weeks"]:
+        w["sessions"].sort(key=lambda s: (s["date"], s["kind"] == "strength", s["slot"]))
+        seen = {}
+        for s in w["sessions"]:   # slots are per day, so renumber after the move
+            s["slot"] = seen.get(s["date"], 0)
+            seen[s["date"]] = s["slot"] + 1
+    plan["_swapped"] = True
+    return plan
+
+
+def week_of(plan, day):
+    for w in plan["_weeks"]:
+        if w["start"] <= day <= (date.fromisoformat(w["start"]) + timedelta(days=6)).isoformat():
+            return w
+    return None
+
+
+def save_swap(conn, plan, a, b, on=None):
+    on = (on or today()).isoformat()
+    for d in (a, b):
+        date.fromisoformat(d)
+    if a == b:
+        raise ValueError("pick two different days")
+    wa, wb = week_of(plan, a), week_of(plan, b)
+    if not wa or wa is not wb:
+        raise ValueError("both days must be in the same plan week")
+    if min(a, b) < on:
+        raise ValueError("only today and later days can be swapped")
+    with conn:
+        conn.execute("INSERT INTO plan_swap (a, b, created) VALUES (?, ?, ?)",
+                     (a, b, datetime.now(timezone.utc).isoformat(timespec="seconds")))
+
+
+def reset_swaps(conn, plan, day):
+    w = week_of(plan, day)
+    if not w:
+        raise ValueError("that date isn't in the plan")
+    end = (date.fromisoformat(w["start"]) + timedelta(days=6)).isoformat()
+    with conn:
+        n = conn.execute("DELETE FROM plan_swap WHERE a BETWEEN ? AND ?", (w["start"], end)).rowcount
+    return n
 
 
 def all_sessions(plan):
@@ -184,6 +244,7 @@ def evaluate(plan, conn, on=None):
     """Work out the status of every session up to today. Returns the weeks with statuses filled in."""
     on = on or today()
     t = on.isoformat()
+    apply_swaps(plan, conn)
     first, last = plan["_weeks"][0]["start"], plan["race_date"]
     runs, others = activities(conn, first, last)
     overrides = {(r["date"], r["slot"]): r["status"] for r in conn.execute("SELECT * FROM plan_override")}
@@ -246,7 +307,7 @@ def evaluate(plan, conn, on=None):
                 s["status"] = "moved"
 
         for s in w["sessions"]:
-            o = overrides.get((s["date"], s["slot"]))
+            o = overrides.get((s["orig"], s["orig_slot"]))
             if o:
                 s["status"], s["override"] = o, True
 
@@ -410,7 +471,8 @@ def _garmin_steps(steps, plan, order):
 
 def workout_name(week, s):
     dow = DOW_NAME[date.fromisoformat(s["date"]).weekday()]
-    return f"{NAME_PREFIX} W{week['label']} {dow}: {s['title']}"[:80]
+    label = week["label"] if week["label"].startswith("P") else "W" + week["label"]
+    return f"{NAME_PREFIX} {label} {dow}: {s['title']}"[:80]
 
 
 def garmin_workout(plan, week, s):
@@ -453,9 +515,11 @@ def push(client, conn, plan, days=7, on=None, log=print):
     """Make sure every run/bike session from today to today+days is on the Garmin calendar.
     Re-sends a session if plan.json changed it. Returns (sent, unchanged, failed)."""
     on = on or today()
+    apply_swaps(plan, conn)
     end = (on + timedelta(days=days - 1)).isoformat()
     done = {(r["date"], r["slot"]): dict(r) for r in conn.execute("SELECT * FROM plan_pushed")}
     sent = same = failed = 0
+    wanted = set()
     for w in plan["_weeks"]:
         for s in w["sessions"]:
             if not (on.isoformat() <= s["date"] <= end):
@@ -464,6 +528,7 @@ def push(client, conn, plan, days=7, on=None, log=print):
             if not wk:
                 continue
             h = _hash(s["date"], wk)
+            wanted.add((s["date"], s["slot"]))
             old = done.get((s["date"], s["slot"]))
             if old and old["hash"] == h:
                 same += 1
@@ -487,6 +552,13 @@ def push(client, conn, plan, days=7, on=None, log=print):
             except Exception as e:
                 failed += 1
                 log(f"  couldn't send {s['date']} {s['title']}: {e}")
+    # workouts left on days that are now rest days (after a swap) come off the calendar
+    for key, row in done.items():
+        if on.isoformat() <= key[0] <= end and key not in wanted:
+            _remove(client, row)
+            with conn:
+                conn.execute("DELETE FROM plan_pushed WHERE date = ? AND slot = ?", key)
+            log(f"  removed {key[0]} (day changed)")
     return sent, same, failed
 
 
@@ -546,6 +618,17 @@ def cmd_push(a):
     print(f"Sent {sent}, already there {same}, failed {failed}. Your watch picks them up at its next sync.")
 
 
+def cmd_swap(a):
+    plan = load_plan()
+    save_swap(db(), plan, a.a, a.b)
+    print(f"Swapped {a.a} and {a.b}. Run  python plan.py push  to update Garmin (the server does it by itself).")
+
+
+def cmd_unswap(a):
+    n = reset_swaps(db(), load_plan(), a.day)
+    print(f"Undid {n} swap{'s' if n != 1 else ''} in that week.")
+
+
 def cmd_unpush(_a):
     import garmin_sync
     n = unpush(garmin_sync.get_client(), db())
@@ -572,6 +655,13 @@ def main():
     s.add_argument("--days", type=int, default=7)
     s.set_defaults(fn=cmd_push)
     sub.add_parser("unpush").set_defaults(fn=cmd_unpush)
+    w = sub.add_parser("swap")
+    w.add_argument("a", help="YYYY-MM-DD")
+    w.add_argument("b", help="YYYY-MM-DD")
+    w.set_defaults(fn=cmd_swap)
+    u = sub.add_parser("unswap")
+    u.add_argument("day", help="any date in the week, YYYY-MM-DD")
+    u.set_defaults(fn=cmd_unswap)
     c = sub.add_parser("checkin")
     c.add_argument("pain", type=int, help="pain on a hard cough or sneeze, 0-10")
     c.add_argument("--settled", action="store_true", help="settled by the next morning")

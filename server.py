@@ -290,6 +290,27 @@ def api_plan_checkin():
     return jsonify(ok=True)
 
 
+def repush_soon():
+    """After a swap, move the Garmin workouts too (if automatic sending is on)."""
+    if PUSH["days"] > 0 and not PUSH["running"]:
+        start_thread(push_once, PUSH["days"])
+
+
+@app.route("/api/plan/swap", methods=["POST"])
+def api_plan_swap():
+    local_only()
+    b = request.get_json(force=True, silent=True) or {}
+    try:
+        if b.get("reset"):
+            training_plan.reset_swaps(training_plan.db(), training_plan.load_plan(), str(b["reset"])[:10])
+        else:
+            training_plan.save_swap(training_plan.db(), training_plan.load_plan(), str(b["a"])[:10], str(b["b"])[:10])
+    except (KeyError, ValueError) as e:
+        return jsonify(ok=False, error=str(e)), 400
+    repush_soon()
+    return jsonify(ok=True)
+
+
 @app.route("/api/plan/push", methods=["POST"])
 def api_plan_push():
     local_only()
