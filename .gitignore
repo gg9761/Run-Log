@@ -7,3 +7,4 @@ exports/
 __pycache__/
 *.pyc
 plan.json
+plan-backups/
